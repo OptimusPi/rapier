@@ -34,7 +34,13 @@ const config = (dim, features_postfix) => {
                         dest: pkgDir,
                         transform(content) {
                             let config = JSON.parse(content.toString());
-                            config.name = `@dimforge/rapier${features_postfix}-compat`;
+                            config.name = `@pinkaphant/rapier${features_postfix}-compat`;
+                            config.repository = {
+                                type: "git",
+                                url: "git+https://github.com/OptimusPi/rapier.git",
+                                directory: "bindings/typescript/rapier-compat",
+                            };
+                            config.publishConfig = { access: "public" };
                             config.description +=
                                 " Compatibility package with inlined webassembly as base64.";
                             config.types = "dist/rapier.d.ts";
@@ -46,6 +52,10 @@ const config = (dim, features_postfix) => {
                                     require: "./dist/rapier.cjs",
                                     import: "./dist/rapier.mjs",
                                 },
+                                "./math": {
+                                    types: "./dist/math.d.ts",
+                                },
+                                "./package.json": "./package.json",
                             };
                             // delete config.module;
                             config.files = ["dist"];

@@ -16,6 +16,9 @@ strip = true # Workaround for https://github.com/bevyengine/bevy/issues/16030 (t
 # must stay semver-compatible with the in-repo crate version for this to apply.
 rapier2d = { path = "../../crates/rapier2d" }
 rapier3d = { path = "../../crates/rapier3d" }
+parry2d = { path = "../../../parry/crates/parry2d" }
+parry3d = { path = "../../../parry/crates/parry3d" }
+glamx = { path = "../../../glamx" }
 
 # nalgebra and simba are still pulled from crates.io, matching the versions the
 # in-repo rapier crates depend on. Uncomment to build against local checkouts
