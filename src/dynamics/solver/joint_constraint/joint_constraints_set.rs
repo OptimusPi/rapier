@@ -145,5 +145,11 @@ impl JointConstraintsSet {
         for mut c in constraints {
             c.writeback_impulses(joints_all);
         }
+        for builder in &self.velocity_constraints_builder {
+            builder.writeback_total_impulses(&self.velocity_constraints, joints_all);
+        }
+        for builder in &self.simd_velocity_constraints_builder {
+            builder.writeback_total_impulses(&self.simd_velocity_constraints, joints_all);
+        }
     }
 }
