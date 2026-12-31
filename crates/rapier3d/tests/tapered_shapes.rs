@@ -29,6 +29,15 @@ fn tapered_capsule_and_cylinder_mass_and_simulation() {
         &mut bodies,
     );
 
+    // 3. Wide TaperedCylinder (#504): |rb - rt| > 1.71 * half_height, upright on small cap
+    let wide_rb =
+        bodies.insert(RigidBodyBuilder::dynamic().translation(Vector::new(4.5, 0.52, 0.0)));
+    colliders.insert_with_parent(
+        ColliderBuilder::tapered_cylinder(0.5, 0.5, 1.5).density(500.0),
+        wide_rb,
+        &mut bodies,
+    );
+
     let gravity = Vector::new(0.0, -9.81, 0.0);
     let integration_parameters = IntegrationParameters::default();
     let mut physics_pipeline = PhysicsPipeline::new();
@@ -37,6 +46,7 @@ fn tapered_capsule_and_cylinder_mass_and_simulation() {
     let mut narrow_phase = NarrowPhase::new();
     let mut impulse_joint_set = ImpulseJointSet::new();
     let mut multibody_joint_set = MultibodyJointSet::new();
+    let mut soft_body_set = SoftBodySet::new();
     let mut ccd_solver = CCDSolver::new();
 
     for _ in 0..120 {
@@ -50,6 +60,7 @@ fn tapered_capsule_and_cylinder_mass_and_simulation() {
             &mut colliders,
             &mut impulse_joint_set,
             &mut multibody_joint_set,
+            &mut soft_body_set,
             &mut ccd_solver,
             &(),
             &(),
@@ -65,5 +76,12 @@ fn tapered_capsule_and_cylinder_mass_and_simulation() {
     assert!(
         bodies[wobby_rb].translation().y > 0.2,
         "tapered capsule should rest supported above the floor"
+    );
+    // Wide TaperedCylinder must rest upright on its 4-point small bottom cap at y ≈ 0.5 (PR #504)
+    let wy = bodies[wide_rb].translation().y;
+    let w_up = bodies[wide_rb].rotation() * Vector::Y;
+    assert!(
+        (wy - 0.5).abs() < 0.03 && w_up.y > 0.99,
+        "wide frustum should rest upright at y≈0.5 (up.y>0.99), got y={wy}, up={w_up:?}"
     );
 }
