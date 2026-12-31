@@ -1612,6 +1612,16 @@ export class ColliderDesc {
         return new ColliderDesc(shape);
     }
 
+    /**
+     * Creates a new collider description with a halfspace (infinite plane) shape.
+     *
+     * @param normal - The outward normal of the plane.
+     */
+    public static halfspace(normal: Vector): ColliderDesc {
+        const shape = new HalfSpace(normal);
+        return new ColliderDesc(shape);
+    }
+
     // #if DIM2
     /**
      * Creates a new collider descriptor with a rectangular shape.
@@ -1637,16 +1647,6 @@ export class ColliderDesc {
         borderRadius: number,
     ): ColliderDesc {
         const shape = new RoundCuboid(hx, hy, borderRadius);
-        return new ColliderDesc(shape);
-    }
-
-    /**
-     * Creates a new collider description with a halfspace (infinite plane) shape.
-     *
-     * @param normal - The outward normal of the plane.
-     */
-    public static halfspace(normal: Vector): ColliderDesc {
-        const shape = new HalfSpace(normal);
         return new ColliderDesc(shape);
     }
 
