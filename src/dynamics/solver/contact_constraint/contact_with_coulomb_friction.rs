@@ -54,6 +54,7 @@ impl ContactWithCoulombFrictionBuilder {
         manifolds: [&ContactManifold; SIMD_WIDTH],
         bodies: &RigidBodySet,
         solver_bodies: &SolverBodies,
+        static_friction_speed: Real,
         out_builder: &mut ContactWithCoulombFrictionBuilder,
         out_constraint: &mut ContactWithCoulombFriction<SimdReal>,
     ) {
@@ -135,7 +136,13 @@ impl ContactWithCoulombFrictionBuilder {
 
         // Friction/restitution are per-manifold (see `ContactManifoldData`).
         let friction = SimdReal::from(array![|ii| manifolds[ii].data.friction]);
+        let static_friction = SimdReal::from(array![|ii| manifolds[ii]
+            .data
+            .static_friction
+            .unwrap_or(manifolds[ii].data.friction)]);
         let restitution = SimdReal::from(array![|ii| manifolds[ii].data.restitution]);
+        // The fastest sliding among the contacts of each manifold, squared.
+        let mut sliding = SimdReal::zero();
 
         let manifold_points = array![|ii| &manifolds[ii].data.solver_contacts[..counts[ii]]];
 
@@ -212,7 +219,9 @@ impl ContactWithCoulombFrictionBuilder {
             let vel1 = vels1.linear + vels1.angular.gcross(dp1);
             let vel2 = vels2.linear + vels2.angular.gcross(dp2);
 
-            out_constraint.limit = friction;
+            let slip = vel1 - vel2 + solver_contact.tangent_velocity;
+            let slip = slip - force_dir1 * slip.gdot(force_dir1);
+            sliding = sliding.simd_max(slip.gdot(slip).select(active, SimdReal::zero()));
             // `u8::MAX` marks an inactive slot: the impulse writeback skips it.
             out_constraint.manifold_contact_id[k] = array![|ii| if k < counts[ii] {
                 cids[ii] as u8
@@ -354,6 +363,13 @@ impl ContactWithCoulombFrictionBuilder {
                 out_constraint.normal_part[k1].r_mat_elts = [SimdReal::zero(); 2];
             }
         }
+
+        out_constraint.limit = static_friction.select(
+            sliding.simd_le(SimdReal::splat(
+                static_friction_speed * static_friction_speed,
+            )),
+            friction,
+        );
     }
 
     pub fn update(
@@ -816,6 +832,7 @@ mod test {
             manifolds,
             &bodies,
             &solver_bodies,
+            0.01,
             &mut builder,
             &mut constraint,
         );

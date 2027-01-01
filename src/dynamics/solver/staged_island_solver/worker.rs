@@ -157,6 +157,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                         manifold_refs,
                         bodies,
                         solver_bodies,
+                        ctx.base_params.static_friction_speed(),
                         builder,
                         constraint,
                     );
@@ -170,6 +171,7 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                         manifold_refs,
                         bodies,
                         solver_bodies,
+                        ctx.base_params.static_friction_speed(),
                         builder,
                         constraint,
                     );

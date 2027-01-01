@@ -383,6 +383,12 @@ impl IntegrationParameters {
         self.normalized_prediction_distance * self.length_unit
     }
 
+    /// The sliding speed of a contact up to which its static friction applies
+    /// (`0.01` multiplied by [`Self::length_unit`]).
+    pub(crate) fn static_friction_speed(&self) -> Real {
+        0.01 * self.length_unit
+    }
+
     /// Maximum linear velocity a body may have after each solver substep.
     ///
     /// This is equal to [`Self::normalized_max_linear_velocity`] multiplied by

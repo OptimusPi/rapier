@@ -1478,8 +1478,8 @@ export class ColliderDesc {
         this.isSensor = false;
         this.collisionGroups = 0xffff_ffff;
         this.solverGroups = 0xffff_ffff;
-        this.frictionCombineRule = CoefficientCombineRule.Average;
-        this.restitutionCombineRule = CoefficientCombineRule.Average;
+        this.frictionCombineRule = CoefficientCombineRule.Unset;
+        this.restitutionCombineRule = CoefficientCombineRule.Unset;
         this.activeCollisionTypes = ActiveCollisionTypes.DEFAULT;
         this.activeEvents = ActiveEvents.NONE;
         this.activeHooks = ActiveHooks.NONE;

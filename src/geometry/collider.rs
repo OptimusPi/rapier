@@ -7,7 +7,7 @@ use crate::geometry::{
     ColliderParent, ColliderPosition, ColliderShape, ColliderType, InteractionGroups,
     MeshConverter, MeshConverterError, SharedShape,
 };
-use crate::math::{rotation_from_angle, AngVector, IVector, Pose, Real, Rotation, Vector, DIM};
+use crate::math::{AngVector, DIM, IVector, Pose, Real, Rotation, Vector, rotation_from_angle};
 use crate::parry::transformation::vhacd::VHACDParameters;
 use crate::pipeline::{ActiveEvents, ActiveHooks};
 use crate::prelude::{ColliderEnabled, IntegrationParameters};
@@ -266,6 +266,20 @@ impl Collider {
     /// Works with other collider's friction via the combine rule.
     pub fn set_friction(&mut self, coefficient: Real) {
         self.material.friction = coefficient
+    }
+
+    /// The friction coefficient while this collider does not slide on what it touches, if it
+    /// differs from [`Self::friction`].
+    pub fn static_friction(&self) -> Option<Real> {
+        self.material.static_friction
+    }
+
+    /// Sets the friction coefficient that applies while the surfaces do not slide on each other.
+    ///
+    /// [`Self::friction`] then applies only while they slide. With `None` (the default), it
+    /// applies in both cases.
+    pub fn set_static_friction(&mut self, coefficient: Option<Real>) {
+        self.material.static_friction = coefficient
     }
 
     /// The combine rule used by this collider to combine its friction
@@ -699,6 +713,8 @@ pub struct ColliderBuilder {
     pub mass_properties: ColliderMassProps,
     /// The friction coefficient of the collider to be built.
     pub friction: Real,
+    /// The friction coefficient while the surfaces do not slide. `None` uses `friction`.
+    pub static_friction: Option<Real>,
     /// The rule used to combine two friction coefficients.
     pub friction_combine_rule: CoefficientCombineRule,
     /// The restitution coefficient of the collider to be built.
@@ -742,14 +758,15 @@ impl ColliderBuilder {
             shape,
             mass_properties: ColliderMassProps::default(),
             friction: Self::default_friction(),
+            static_friction: None,
             restitution: 0.0,
             position: Pose::IDENTITY,
             is_sensor: false,
             user_data: 0,
             collision_groups: InteractionGroups::all(),
             solver_groups: InteractionGroups::all(),
-            friction_combine_rule: CoefficientCombineRule::Average,
-            restitution_combine_rule: CoefficientCombineRule::Average,
+            friction_combine_rule: CoefficientCombineRule::Unset,
+            restitution_combine_rule: CoefficientCombineRule::Unset,
             active_collision_types: ActiveCollisionTypes::default(),
             active_hooks: ActiveHooks::empty(),
             active_events: ActiveEvents::empty(),
@@ -1326,9 +1343,17 @@ impl ColliderBuilder {
         self
     }
 
+    /// Sets the friction coefficient that applies while the surfaces do not slide on each other.
+    ///
+    /// [`Self::friction`] then applies only while they slide.
+    pub fn static_friction(mut self, static_friction: Real) -> Self {
+        self.static_friction = Some(static_friction);
+        self
+    }
+
     /// Sets how friction coefficients are combined when two colliders touch.
     ///
-    /// Options: Average, Min, Max, Multiply. Default is Average.
+    /// Options: Average, Min, Max, Multiply. By default, they are averaged.
     /// Most games can ignore this and use the default.
     pub fn friction_combine_rule(mut self, rule: CoefficientCombineRule) -> Self {
         self.friction_combine_rule = rule;
@@ -1501,6 +1526,7 @@ impl ColliderBuilder {
         let shape = self.shape.clone();
         let material = ColliderMaterial {
             friction: self.friction,
+            static_friction: self.static_friction,
             restitution: self.restitution,
             friction_combine_rule: self.friction_combine_rule,
             restitution_combine_rule: self.restitution_combine_rule,

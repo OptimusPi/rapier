@@ -220,6 +220,11 @@ pub struct ColliderMaterial {
     /// The greater the value, the stronger the friction forces will be.
     /// Should be `>= 0`.
     pub friction: Real,
+    /// The friction coefficient while the surfaces do not slide on each other.
+    ///
+    /// `friction` is then the dynamic coefficient. `None` uses `friction` in both cases.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub static_friction: Option<Real>,
     /// The restitution coefficient of this collider.
     ///
     /// Increase this value to make contacts with this collider more "bouncy".
@@ -247,6 +252,7 @@ impl Default for ColliderMaterial {
     fn default() -> Self {
         Self {
             friction: 1.0,
+            static_friction: None,
             restitution: 0.0,
             friction_combine_rule: CoefficientCombineRule::default(),
             restitution_combine_rule: CoefficientCombineRule::default(),

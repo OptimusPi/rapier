@@ -77,7 +77,7 @@ impl GenericJointConstraint {
     ) -> usize {
         let mut len = 0;
         let locked_axes = joint.locked_axes.bits();
-        let motor_axes = joint.motor_axes.bits();
+        let motor_axes = joint.active_motor_axes().bits();
         let limit_axes = joint.limit_axes.bits();
 
         let builder = JointConstraintHelper::<Real>::new(

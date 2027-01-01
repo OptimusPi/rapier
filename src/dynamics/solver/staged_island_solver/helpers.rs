@@ -12,7 +12,7 @@ use crate::dynamics::solver::solver_contact_graph::SolverContactGraph;
 #[cfg(feature = "dim3")]
 use crate::dynamics::solver::velocity_solver::GyroParams;
 use crate::dynamics::{IntegrationParameters, MultibodyJointSet, RigidBodyHandle, RigidBodySet};
-use crate::math::DVector;
+use crate::math::{DVector, Real};
 use parry::math::SIMD_WIDTH;
 
 impl ContactConstraintsSet {
@@ -21,6 +21,7 @@ impl ContactConstraintsSet {
         &mut self,
         bodies: &RigidBodySet,
         multibody_joints: &MultibodyJointSet,
+        static_friction_speed: Real,
         graph: &SolverContactGraph,
         store: &ManifoldStore,
         jacobian_id: &mut usize,
@@ -41,6 +42,7 @@ impl ContactConstraintsSet {
                 manifold,
                 bodies,
                 multibody_joints,
+                static_friction_speed,
                 &mut self.generic_velocity_constraints_builder[curr_id],
                 &mut self.generic_velocity_constraints[curr_id],
                 &mut self.generic_jacobians,

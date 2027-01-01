@@ -10,4 +10,6 @@ export enum CoefficientCombineRule {
     Min = 1,
     Multiply = 2,
     Max = 3,
+    /** No preference (default): the other collider's rule applies, and two of these average. */
+    Unset = 6,
 }

@@ -37,6 +37,7 @@ impl GenericContactConstraintBuilder {
         manifold: &ContactManifold,
         bodies: &RigidBodySet,
         multibodies: &MultibodyJointSet,
+        static_friction_speed: Real,
         out_builder: &mut GenericContactConstraintBuilder,
         out_constraint: &mut GenericContactConstraint,
         jacobians: &mut DVector,
@@ -145,6 +146,9 @@ impl GenericContactConstraintBuilder {
             out_constraint.tangent1 = tangents1[0];
         }
 
+        // The fastest sliding among the contacts, squared.
+        let mut sliding: Real = 0.0;
+
         for k in 0..manifold_points.len() {
             let manifold_point = &manifold_points[k];
             // Reconstruct the world contact points and separation from the
@@ -173,7 +177,9 @@ impl GenericContactConstraintBuilder {
             let vel1 = vels1.linvel + vels1.angvel.gcross(dp1);
             let vel2 = vels2.linvel + vels2.angvel.gcross(dp2);
 
-            out_constraint.limit = manifold.data.friction;
+            let slip = vel1 - vel2 + manifold_point.tangent_velocity;
+            let slip = slip - force_dir1 * slip.dot(force_dir1);
+            sliding = sliding.max(slip.dot(slip));
             out_constraint.manifold_contact_id[k] =
                 (manifold_point.contact_id[0] & !crate::geometry::NEW_CONTACT_BIT) as u8;
 
@@ -389,6 +395,11 @@ impl GenericContactConstraintBuilder {
         out_constraint.ndofs1 = ndofs1;
         out_constraint.ndofs2 = ndofs2;
         out_constraint.generic_constraint_mask = generic_constraint_mask;
+
+        out_constraint.limit = match manifold.data.static_friction {
+            Some(friction) if sliding <= static_friction_speed * static_friction_speed => friction,
+            _ => manifold.data.friction,
+        };
     }
 
     pub fn update(

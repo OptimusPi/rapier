@@ -42,7 +42,7 @@ mod spring_joint;
 /// Each collider has its combination rule of type
 /// `CoefficientCombineRule`. And the rule
 /// actually used is given by `max(first_combine_rule as usize, second_combine_rule as usize)`,
-/// i.e., `GeometricMean > ClampedSum > Max > Multiply > Min > Average`.
+/// i.e., `GeometricMean > ClampedSum > Average > Min > Max > Multiply > Unset`.
 ///
 /// It is set by the [`Friction`] and [`Restitution`] components of colliders, and applies to
 /// every contact between colliders, whether they are attached to a rigid-body or not.
@@ -52,7 +52,6 @@ mod spring_joint;
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Reflect, Default)]
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 pub enum CoefficientCombineRule {
-    #[default]
     /// The two coefficients are averaged.
     Average = 0,
     /// The smallest coefficient is chosen.
@@ -67,13 +66,16 @@ pub enum CoefficientCombineRule {
     ///
     /// This is zero if either coefficient is zero.
     GeometricMean,
+    /// No preference (default): the other rule applies, and two of these average.
+    #[default]
+    Unset,
 }
 
 impl CoefficientCombineRule {
     /// Combines two coefficients according to their respective combine rules.
     ///
     /// If the two rules differ, the one with the highest priority is used
-    /// (`GeometricMean > ClampedSum > Max > Multiply > Min > Average`).
+    /// (`GeometricMean > ClampedSum > Average > Min > Max > Multiply > Unset`).
     pub fn combine(coeff1: f32, coeff2: f32, rule1: Self, rule2: Self) -> f32 {
         RapierCoefficientCombineRule::combine(coeff1, coeff2, rule1.into(), rule2.into())
     }
@@ -88,6 +90,7 @@ impl From<CoefficientCombineRule> for RapierCoefficientCombineRule {
             CoefficientCombineRule::Max => RapierCoefficientCombineRule::Max,
             CoefficientCombineRule::ClampedSum => RapierCoefficientCombineRule::ClampedSum,
             CoefficientCombineRule::GeometricMean => RapierCoefficientCombineRule::GeometricMean,
+            CoefficientCombineRule::Unset => RapierCoefficientCombineRule::Unset,
         }
     }
 }
@@ -101,6 +104,7 @@ impl From<RapierCoefficientCombineRule> for CoefficientCombineRule {
             RapierCoefficientCombineRule::Max => CoefficientCombineRule::Max,
             RapierCoefficientCombineRule::ClampedSum => CoefficientCombineRule::ClampedSum,
             RapierCoefficientCombineRule::GeometricMean => CoefficientCombineRule::GeometricMean,
+            RapierCoefficientCombineRule::Unset => CoefficientCombineRule::Unset,
         }
     }
 }

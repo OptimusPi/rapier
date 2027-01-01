@@ -76,6 +76,9 @@ pub struct ModifiableManifold<'a> {
     /// that can be modified. (Since contact materials became per-manifold, per-contact
     /// friction overrides are no longer possible.)
     pub friction: &'a mut Real,
+    /// The friction coefficient applied while the surfaces do not slide on each other, that can
+    /// be modified. `None` applies `friction` in both cases.
+    pub static_friction: &'a mut Option<Real>,
     /// The restitution coefficient applied to every solver contact of this manifold,
     /// that can be modified.
     pub restitution: &'a mut Real,

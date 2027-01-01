@@ -313,7 +313,7 @@ impl JointConstraintBuilderSimd {
             locked_axes,
             limit_axes,
             #[cfg(feature = "dim2")]
-            motor_axes: joint[0].data.motor_axes.bits() & !locked_axes,
+            motor_axes: joint[0].data.active_motor_axes().bits() & !locked_axes,
             #[cfg(feature = "dim2")]
             motor_model: ang_motor(0).model,
             #[cfg(feature = "dim2")]

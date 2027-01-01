@@ -243,27 +243,27 @@ impl Default for Friction {
     fn default() -> Self {
         Self {
             coefficient: 0.5,
-            combine_rule: CoefficientCombineRule::Average,
+            combine_rule: CoefficientCombineRule::Unset,
         }
     }
 }
 
 impl Friction {
     /// Creates a [`Friction`] component from the given friction coefficient, and using the default
-    /// [`CoefficientCombineRule::Average`] coefficient combine rule.
+    /// [`CoefficientCombineRule::Unset`] coefficient combine rule.
     pub const fn new(coefficient: f32) -> Self {
         Self {
             coefficient,
-            combine_rule: CoefficientCombineRule::Average,
+            combine_rule: CoefficientCombineRule::Unset,
         }
     }
 
     /// Creates a [`Friction`] component from the given friction coefficient, and using the default
-    /// [`CoefficientCombineRule::Average`] coefficient combine rule.
+    /// [`CoefficientCombineRule::Unset`] coefficient combine rule.
     pub const fn coefficient(coefficient: f32) -> Self {
         Self {
             coefficient,
-            combine_rule: CoefficientCombineRule::Average,
+            combine_rule: CoefficientCombineRule::Unset,
         }
     }
 }
@@ -283,20 +283,20 @@ pub struct Restitution {
 
 impl Restitution {
     /// Creates a [`Restitution`] component from the given restitution coefficient, and using the default
-    /// [`CoefficientCombineRule::Average`] coefficient combine rule.
+    /// [`CoefficientCombineRule::Unset`] coefficient combine rule.
     pub const fn new(coefficient: f32) -> Self {
         Self {
             coefficient,
-            combine_rule: CoefficientCombineRule::Average,
+            combine_rule: CoefficientCombineRule::Unset,
         }
     }
 
     /// Creates a [`Restitution`] component from the given restitution coefficient, and using the default
-    /// [`CoefficientCombineRule::Average`] coefficient combine rule.
+    /// [`CoefficientCombineRule::Unset`] coefficient combine rule.
     pub const fn coefficient(coefficient: f32) -> Self {
         Self {
             coefficient,
-            combine_rule: CoefficientCombineRule::Average,
+            combine_rule: CoefficientCombineRule::Unset,
         }
     }
 }
@@ -305,7 +305,7 @@ impl Default for Restitution {
     fn default() -> Self {
         Self {
             coefficient: 0.0,
-            combine_rule: CoefficientCombineRule::Average,
+            combine_rule: CoefficientCombineRule::Unset,
         }
     }
 }

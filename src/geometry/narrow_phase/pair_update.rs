@@ -362,6 +362,20 @@ pub(super) fn process_pair(
             co1.material.friction_combine_rule,
             co2.material.friction_combine_rule,
         );
+        let static_friction = (co1.material.static_friction.is_some()
+            || co2.material.static_friction.is_some())
+        .then(|| {
+            CoefficientCombineRule::combine(
+                co1.material
+                    .static_friction
+                    .unwrap_or(co1.material.friction),
+                co2.material
+                    .static_friction
+                    .unwrap_or(co2.material.friction),
+                co1.material.friction_combine_rule,
+                co2.material.friction_combine_rule,
+            )
+        });
         let restitution = CoefficientCombineRule::combine(
             co1.material.restitution,
             co2.material.restitution,
@@ -497,6 +511,7 @@ pub(super) fn process_pair(
                 manifold.data.rigid_body2 = rb_handle2;
                 manifold.data.solver_flags = solver_flags;
                 manifold.data.friction = friction;
+                manifold.data.static_friction = static_friction;
                 manifold.data.restitution = restitution;
                 manifold.data.relative_dominance =
                     dominance1.effective_group(&rb_type1) - dominance2.effective_group(&rb_type2);
@@ -528,6 +543,7 @@ pub(super) fn process_pair(
             manifold.data.rigid_body2 = rb_handle2;
             manifold.data.solver_flags = solver_flags;
             manifold.data.friction = friction;
+            manifold.data.static_friction = static_friction;
             manifold.data.restitution = restitution;
             manifold.data.relative_dominance =
                 dominance1.effective_group(&rb_type1) - dominance2.effective_group(&rb_type2);
@@ -625,6 +641,7 @@ pub(super) fn process_pair(
                 let mut modifiable_user_data = manifold.data.user_data;
                 let mut modifiable_normal = manifold.data.normal;
                 let mut modifiable_friction = manifold.data.friction;
+                let mut modifiable_static_friction = manifold.data.static_friction;
                 let mut modifiable_restitution = manifold.data.restitution;
 
                 let mut context = ContactModificationContext {
@@ -639,6 +656,7 @@ pub(super) fn process_pair(
                         solver_contacts: &mut modifiable_solver_contacts,
                         normal: &mut modifiable_normal,
                         friction: &mut modifiable_friction,
+                        static_friction: &mut modifiable_static_friction,
                         restitution: &mut modifiable_restitution,
                         user_data: &mut modifiable_user_data,
                     }),
@@ -649,6 +667,7 @@ pub(super) fn process_pair(
                 manifold.data.solver_contacts = modifiable_solver_contacts;
                 manifold.data.normal = modifiable_normal;
                 manifold.data.friction = modifiable_friction;
+                manifold.data.static_friction = modifiable_static_friction;
                 manifold.data.restitution = modifiable_restitution;
                 manifold.data.user_data = modifiable_user_data;
             }

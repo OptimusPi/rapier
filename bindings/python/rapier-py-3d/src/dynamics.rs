@@ -202,7 +202,7 @@ impl RigidBodyType {
 /// When two colliders touch, each has its own coefficient (friction or
 /// restitution) and a rule. The effective coefficient is derived by
 /// applying the combine rule of the *highest priority* among the two
-/// (``GEOMETRIC_MEAN > CLAMPED_SUM > MAX > MULTIPLY > MIN > AVERAGE``).
+/// (``GEOMETRIC_MEAN > CLAMPED_SUM > AVERAGE > MIN > MAX > MULTIPLY > UNSET``).
 #[pyclass(
     name = "CoefficientCombineRule",
     module = "rapier",
@@ -225,6 +225,8 @@ pub enum CoefficientCombineRule {
     CLAMPED_SUM,
     /// Square root of the product of the two coefficients.
     GEOMETRIC_MEAN,
+    /// No preference (default): the other rule applies, and two of these average.
+    UNSET,
 }
 
 impl CoefficientCombineRule {
@@ -238,6 +240,7 @@ impl CoefficientCombineRule {
             Self::MAX => rapier::dynamics::CoefficientCombineRule::Max,
             Self::CLAMPED_SUM => rapier::dynamics::CoefficientCombineRule::ClampedSum,
             Self::GEOMETRIC_MEAN => rapier::dynamics::CoefficientCombineRule::GeometricMean,
+            Self::UNSET => rapier::dynamics::CoefficientCombineRule::Unset,
         }
     }
     #[allow(dead_code)]
@@ -250,6 +253,7 @@ impl CoefficientCombineRule {
             rapier::dynamics::CoefficientCombineRule::Max => Self::MAX,
             rapier::dynamics::CoefficientCombineRule::ClampedSum => Self::CLAMPED_SUM,
             rapier::dynamics::CoefficientCombineRule::GeometricMean => Self::GEOMETRIC_MEAN,
+            rapier::dynamics::CoefficientCombineRule::Unset => Self::UNSET,
         }
     }
 }

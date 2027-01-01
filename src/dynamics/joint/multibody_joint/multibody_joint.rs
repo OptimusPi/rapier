@@ -288,7 +288,7 @@ impl MultibodyJoint {
     pub fn num_velocity_constraints(&self) -> usize {
         let locked_bits = self.data.locked_axes.bits();
         let limit_bits = self.data.limit_axes.bits();
-        let motor_bits = self.data.motor_axes.bits();
+        let motor_bits = self.data.active_motor_axes().bits();
         let mut num_constraints = 0;
 
         for i in 0..SPATIAL_DIM {
@@ -318,7 +318,7 @@ impl MultibodyJoint {
         let j_id = &mut j_id;
         let locked_bits = self.data.locked_axes.bits();
         let limit_bits = self.data.limit_axes.bits();
-        let motor_bits = self.data.motor_axes.bits();
+        let motor_bits = self.data.active_motor_axes().bits();
         let mut num_constraints = 0;
         let mut curr_free_dof = 0;
 

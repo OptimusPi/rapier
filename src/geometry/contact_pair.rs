@@ -741,6 +741,10 @@ pub struct ContactManifoldData {
     /// both colliders' materials; identical for every contact of the manifold).
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub friction: Real,
+    /// The effective friction coefficient while the surfaces do not slide on each other, if it
+    /// differs from `friction`.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub static_friction: Option<Real>,
     /// The effective restitution coefficient of this manifold's contacts.
     #[cfg_attr(feature = "serde-serialize", serde(default))]
     pub restitution: Real,
@@ -967,6 +971,7 @@ impl ContactManifoldData {
             relative_dominance: 0,
             user_data: 0,
             friction: 0.0,
+            static_friction: None,
             restitution: 0.0,
         }
     }

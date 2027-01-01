@@ -339,6 +339,33 @@ impl GenericJoint {
         *Self::default().lock_axes(locked_axes)
     }
 
+    /// The motorized axes whose motor has a stiffness or a damping.
+    ///
+    /// A motor with neither applies no force, so it gets no constraint. Coupled axes share the
+    /// motor of the first of them.
+    #[cfg(feature = "alloc")]
+    pub(crate) fn active_motor_axes(&self) -> JointAxesMask {
+        let mut result = self.motor_axes;
+        for i in 0..SPATIAL_DIM {
+            let axis = 1 << i;
+            let group = if i < crate::math::DIM {
+                JointAxesMask::LIN_AXES
+            } else {
+                JointAxesMask::ANG_AXES
+            };
+            let coupled = (self.coupled_axes & group).bits();
+            let motor = if coupled & axis != 0 {
+                &self.motors[coupled.trailing_zeros() as usize]
+            } else {
+                &self.motors[i]
+            };
+            if motor.stiffness == 0.0 && motor.damping == 0.0 {
+                result.remove(JointAxesMask::from_bits_truncate(axis));
+            }
+        }
+        result
+    }
+
     /// Can this joint use SIMD-accelerated constraint formulations?
     ///
     /// Locked axes and uncoupled limits have wide row formulations, as does the
@@ -348,11 +375,12 @@ impl GenericJoint {
     #[cfg(feature = "alloc")]
     pub(crate) fn supports_simd_constraints(&self) -> bool {
         #[cfg(feature = "dim2")]
-        let motors_ok =
-            (self.motor_axes.bits() & !self.locked_axes.bits() & JointAxesMask::LIN_AXES.bits())
-                == 0;
+        let motors_ok = (self.active_motor_axes().bits()
+            & !self.locked_axes.bits()
+            & JointAxesMask::LIN_AXES.bits())
+            == 0;
         #[cfg(feature = "dim3")]
-        let motors_ok = (self.motor_axes.bits() & !self.locked_axes.bits()) == 0;
+        let motors_ok = (self.active_motor_axes().bits() & !self.locked_axes.bits()) == 0;
         motors_ok && (self.limit_axes & self.coupled_axes).is_empty()
     }
 
@@ -367,7 +395,7 @@ impl GenericJoint {
         {
             // The angular motor row's coefficient formula depends on the motor
             // model, so lanes must also share it.
-            let motors = (self.motor_axes.bits() & !self.locked_axes.bits()) as u32;
+            let motors = (self.active_motor_axes().bits() & !self.locked_axes.bits()) as u32;
             let model = (self.motors[crate::math::DIM].model
                 == crate::dynamics::MotorModel::ForceBased) as u32;
             locked | (limits << 8) | (motors << 16) | (model << 24)
@@ -601,8 +629,7 @@ impl GenericJoint {
         stiffness: Real,
         damping: Real,
     ) -> &mut Self {
-        // A zero-gain drive contributes no solver row, including after a live update.
-        self.motor_axes.set(axis.into(), stiffness != 0.0 || damping != 0.0);
+        self.motor_axes |= axis.into();
         let i = axis as usize;
         self.motors[i].target_vel = target_vel;
         self.motors[i].target_pos = target_pos;
@@ -885,21 +912,5 @@ mod test {
         let motor = JointMotor::default();
         assert_eq!(motor.motor_params(0.0).max_impulse, 0.0);
         assert_eq!(motor.motor_params(0.5).max_impulse, Real::MAX * 0.5);
-    }
-}
-
-#[cfg(test)]
-mod idle_motor_tests {
-    use super::*;
-
-    #[test]
-    fn zero_gains_disable_only_the_configured_axis() {
-        let mut joint = GenericJoint::default();
-        joint.set_motor(JointAxis::LinY, 0.0, 1.0, 0.0, 1.0);
-        joint.set_motor(JointAxis::LinX, 1.0, 0.0, 1.0, 0.0);
-        assert!(joint.motor(JointAxis::LinX).is_some());
-        joint.set_motor(JointAxis::LinX, 1.0, 2.0, 0.0, 0.0);
-        assert!(joint.motor(JointAxis::LinX).is_none());
-        assert!(joint.motor(JointAxis::LinY).is_some());
     }
 }

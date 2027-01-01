@@ -50,6 +50,8 @@ pub const RPR_COMBINE_CLAMPED_SUM: u32 = 4;
 /// @ingroup colliders
 /// Use the geometric mean (square root of the product) of the two material coefficients.
 pub const RPR_COMBINE_GEOMETRIC_MEAN: u32 = 5;
+/// No preference (default): the other collider's rule applies, and two of these average.
+pub const RPR_COMBINE_UNSET: u32 = 6;
 /// @ingroup colliders
 /// Active collision type bit: contacts between two dynamic bodies.
 pub const RPR_COLLISION_TYPES_DYNAMIC_DYNAMIC: u16 = 0b0000_0000_0000_0001;
@@ -404,6 +406,7 @@ pub(crate) fn combine(value: u32) -> Result<CoefficientCombineRule> {
         3 => Ok(CoefficientCombineRule::Max),
         4 => Ok(CoefficientCombineRule::ClampedSum),
         5 => Ok(CoefficientCombineRule::GeometricMean),
+        6 => Ok(CoefficientCombineRule::Unset),
         _ => Err(invalid("unknown combine rule")),
     }
 }

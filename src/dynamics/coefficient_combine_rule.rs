@@ -8,13 +8,15 @@ use simba::scalar::ComplexField as _;
 /// When two colliders with different friction (or restitution) values collide, Rapier
 /// needs to decide what the effective friction/restitution should be. Each collider has
 /// a combine rule, and the "stronger" rule wins
-/// (GeometricMean > ClampedSum > Average > Min > Max > Multiply).
+/// (GeometricMean > ClampedSum > Average > Min > Max > Multiply > Unset).
 ///
 /// ## Combine Rules
 ///
-/// **Most games use Average (the default)** and never change this.
+/// **Most games never change this.** The default, `Unset`, averages unless the other collider asks
+/// for something else.
 ///
-/// - **Average** (default): `(friction1 + friction2) / 2` - Balanced, intuitive
+/// - **Unset** (default): averages, and yields to any other rule
+/// - **Average**: `(friction1 + friction2) / 2` - Balanced, intuitive
 /// - **Min**: `min(friction1, friction2).abs()` - "Slippery wins" (ice on any surface = ice)
 /// - **Multiply**: `friction1 × friction2` - Both must be high for high friction
 /// - **Max**: `max(friction1, friction2)` - "Sticky wins" (rubber on any surface = rubber)
@@ -32,13 +34,14 @@ use simba::scalar::ComplexField as _;
 /// ```
 ///
 /// ## Priority System
-/// If colliders disagree on rules, the "higher" one wins:
-/// GeometricMean > ClampedSum > Average > Min > Max > Multiply
+/// If colliders disagree on rules, the stronger one wins:
+/// GeometricMean > ClampedSum > Average > Min > Max > Multiply > Unset
+///
+/// `Average`, `Min`, `Max` and `Multiply` follow the order of `KHR_physics_rigid_bodies`.
 #[derive(Default, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 pub enum CoefficientCombineRule {
-    /// Average the two values (default, most common).
-    #[default]
+    /// Average the two values.
     Average = 0,
     /// Use the smaller value ("slippery/soft wins").
     Min = 1,
@@ -54,15 +57,30 @@ pub enum CoefficientCombineRule {
     /// (either value being zero results in zero) but less aggressive than Multiply for
     /// values below 1.
     GeometricMean = 5,
+    /// No preference (default): the other collider's rule applies, and two of these average.
+    #[default]
+    Unset = 6,
 }
 
 impl CoefficientCombineRule {
+    fn priority(self) -> u8 {
+        match self {
+            CoefficientCombineRule::Unset => 0,
+            CoefficientCombineRule::Multiply => 1,
+            CoefficientCombineRule::Max => 2,
+            CoefficientCombineRule::Min => 3,
+            CoefficientCombineRule::Average => 4,
+            CoefficientCombineRule::ClampedSum => 5,
+            CoefficientCombineRule::GeometricMean => 6,
+        }
+    }
+
     /// Combines two coefficients according to the given combine rules.
     ///
-    /// If the two combine rules differ, the first applicable rule wins (KHR priority for the four shared modes):
+    /// If the two combine rules differ, the stronger one wins:
     ///
     /// ```text
-    /// GeometricMean > ClampedSum > Average > Min > Max > Multiply
+    /// GeometricMean > ClampedSum > Average > Min > Max > Multiply > Unset
     /// ```
     pub fn combine(
         coeff1: Real,
@@ -70,19 +88,16 @@ impl CoefficientCombineRule {
         rule1: CoefficientCombineRule,
         rule2: CoefficientCombineRule,
     ) -> Real {
-        // Discriminants are part of the bindings' ABI. Keep precedence independent.
-        let priority = |&rule: &Self| match rule {
-            Self::Multiply => 0,
-            Self::Max => 1,
-            Self::Min => 2,
-            Self::Average => 3,
-            Self::ClampedSum => 4,
-            Self::GeometricMean => 5,
+        let effective_rule = if rule1.priority() >= rule2.priority() {
+            rule1
+        } else {
+            rule2
         };
-        let effective_rule = core::cmp::max_by_key(rule1, rule2, priority);
 
         match effective_rule {
-            CoefficientCombineRule::Average => (coeff1 + coeff2) / 2.0,
+            CoefficientCombineRule::Average | CoefficientCombineRule::Unset => {
+                (coeff1 + coeff2) / 2.0
+            }
             CoefficientCombineRule::Min => {
                 // Even though coeffs are meant to be positive, godot use-case has negative values.
                 // We're following their logic here.
@@ -116,7 +131,10 @@ mod test {
             for &b in &rules[i..] {
                 let expected = combine(0.25, 0.5, a);
                 for (first, second) in [(a, b), (b, a)] {
-                    assert_eq!(CoefficientCombineRule::combine(0.25, 0.5, first, second), expected);
+                    assert_eq!(
+                        CoefficientCombineRule::combine(0.25, 0.5, first, second),
+                        expected
+                    );
                 }
             }
         }

@@ -60,6 +60,7 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
         manifolds: [&ContactManifold; SIMD_WIDTH],
         bodies: &RigidBodySet,
         solver_bodies: &SolverBodies,
+        static_friction_speed: Real,
         out_builder: &mut ContactWithTwistFrictionBuilder<SimdReal>,
         out_constraint: &mut ContactWithTwistFriction<SimdReal>,
     ) {
@@ -137,7 +138,13 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
 
         // Friction/restitution are per-manifold (see `ContactManifoldData`).
         let friction = SimdReal::from(array![|ii| manifolds[ii].data.friction]);
+        let static_friction = SimdReal::from(array![|ii| manifolds[ii]
+            .data
+            .static_friction
+            .unwrap_or(manifolds[ii].data.friction)]);
         let restitution = SimdReal::from(array![|ii| manifolds[ii].data.restitution]);
+        // The fastest sliding among the contacts of each manifold, squared.
+        let mut sliding = SimdReal::zero();
 
         let manifold_points = array![|ii| &manifolds[ii].data.solver_contacts[..counts[ii]]];
 
@@ -247,7 +254,9 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
             tangent_warmstart += warmstart_tangent_impulse * weight;
             tangent_vel += solver_contact.tangent_velocity * weight;
 
-            out_constraint.limit = friction;
+            let slip = vel1 - vel2 + solver_contact.tangent_velocity;
+            let slip = slip - force_dir1 * slip.gdot(force_dir1);
+            sliding = sliding.simd_max(slip.gdot(slip).select(active, SimdReal::zero()));
             // `u8::MAX` marks an inactive slot: the impulse writeback skips it.
             out_constraint.manifold_contact_id[k] = array![|ii| if k < counts[ii] {
                 cids[ii] as u8
@@ -297,6 +306,13 @@ impl ContactWithTwistFrictionBuilder<SimdReal> {
             out_builder.infos[k].dist = dist - (point - (world_com2 + dp2)).gdot(force_dir1);
             out_builder.infos[k].restitution_seed = restitution_seed;
         }
+
+        out_constraint.limit = static_friction.select(
+            sliding.simd_le(SimdReal::splat(
+                static_friction_speed * static_friction_speed,
+            )),
+            friction,
+        );
 
         /*
          * Tangent/twist part
@@ -892,6 +908,7 @@ mod test {
             manifolds,
             &bodies,
             &solver_bodies,
+            0.01,
             &mut builder,
             &mut constraint,
         );

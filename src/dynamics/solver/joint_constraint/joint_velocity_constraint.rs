@@ -159,7 +159,7 @@ impl JointConstraint<Real, 1> {
     ) -> (usize, crate::math::Vector) {
         let mut len = 0;
         let locked_axes = joint.locked_axes.bits();
-        let motor_axes = joint.motor_axes.bits() & !locked_axes;
+        let motor_axes = joint.active_motor_axes().bits() & !locked_axes;
         let limit_axes = joint.limit_axes.bits() & !locked_axes;
         let coupled_axes = joint.coupled_axes.bits();
 
