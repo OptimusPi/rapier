@@ -601,7 +601,8 @@ impl GenericJoint {
         stiffness: Real,
         damping: Real,
     ) -> &mut Self {
-        self.motor_axes |= axis.into();
+        // A zero-gain drive contributes no solver row, including after a live update.
+        self.motor_axes.set(axis.into(), stiffness != 0.0 || damping != 0.0);
         let i = axis as usize;
         self.motors[i].target_vel = target_vel;
         self.motors[i].target_pos = target_pos;
@@ -884,5 +885,21 @@ mod test {
         let motor = JointMotor::default();
         assert_eq!(motor.motor_params(0.0).max_impulse, 0.0);
         assert_eq!(motor.motor_params(0.5).max_impulse, Real::MAX * 0.5);
+    }
+}
+
+#[cfg(test)]
+mod idle_motor_tests {
+    use super::*;
+
+    #[test]
+    fn zero_gains_disable_only_the_configured_axis() {
+        let mut joint = GenericJoint::default();
+        joint.set_motor(JointAxis::LinY, 0.0, 1.0, 0.0, 1.0);
+        joint.set_motor(JointAxis::LinX, 1.0, 0.0, 1.0, 0.0);
+        assert!(joint.motor(JointAxis::LinX).is_some());
+        joint.set_motor(JointAxis::LinX, 1.0, 2.0, 0.0, 0.0);
+        assert!(joint.motor(JointAxis::LinX).is_none());
+        assert!(joint.motor(JointAxis::LinY).is_some());
     }
 }

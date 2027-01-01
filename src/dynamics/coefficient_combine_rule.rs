@@ -8,7 +8,7 @@ use simba::scalar::ComplexField as _;
 /// When two colliders with different friction (or restitution) values collide, Rapier
 /// needs to decide what the effective friction/restitution should be. Each collider has
 /// a combine rule, and the "stronger" rule wins
-/// (GeometricMean > ClampedSum > Max > Multiply > Min > Average).
+/// (GeometricMean > ClampedSum > Average > Min > Max > Multiply).
 ///
 /// ## Combine Rules
 ///
@@ -33,7 +33,7 @@ use simba::scalar::ComplexField as _;
 ///
 /// ## Priority System
 /// If colliders disagree on rules, the "higher" one wins:
-/// GeometricMean > ClampedSum > Max > Multiply > Min > Average
+/// GeometricMean > ClampedSum > Average > Min > Max > Multiply
 #[derive(Default, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
 pub enum CoefficientCombineRule {
@@ -59,10 +59,10 @@ pub enum CoefficientCombineRule {
 impl CoefficientCombineRule {
     /// Combines two coefficients according to the given combine rules.
     ///
-    /// If the two combine rules differ, the one with the higher discriminant wins:
+    /// If the two combine rules differ, the first applicable rule wins (KHR priority for the four shared modes):
     ///
     /// ```text
-    /// GeometricMean > ClampedSum > Max > Multiply > Min > Average
+    /// GeometricMean > ClampedSum > Average > Min > Max > Multiply
     /// ```
     pub fn combine(
         coeff1: Real,
@@ -70,7 +70,16 @@ impl CoefficientCombineRule {
         rule1: CoefficientCombineRule,
         rule2: CoefficientCombineRule,
     ) -> Real {
-        let effective_rule = rule1.max(rule2);
+        // Discriminants are part of the bindings' ABI. Keep precedence independent.
+        let priority = |&rule: &Self| match rule {
+            Self::Multiply => 0,
+            Self::Max => 1,
+            Self::Min => 2,
+            Self::Average => 3,
+            Self::ClampedSum => 4,
+            Self::GeometricMean => 5,
+        };
+        let effective_rule = core::cmp::max_by_key(rule1, rule2, priority);
 
         match effective_rule {
             CoefficientCombineRule::Average => (coeff1 + coeff2) / 2.0,
@@ -97,6 +106,20 @@ mod test {
 
     fn combine(c1: Real, c2: Real, rule: CoefficientCombineRule) -> Real {
         CoefficientCombineRule::combine(c1, c2, rule, rule)
+    }
+
+    #[test]
+    fn khr_priority_is_symmetric() {
+        use CoefficientCombineRule::*;
+        let rules = [Average, Min, Max, Multiply];
+        for (i, &a) in rules.iter().enumerate() {
+            for &b in &rules[i..] {
+                let expected = combine(0.25, 0.5, a);
+                for (first, second) in [(a, b), (b, a)] {
+                    assert_eq!(CoefficientCombineRule::combine(0.25, 0.5, first, second), expected);
+                }
+            }
+        }
     }
 
     #[test]
