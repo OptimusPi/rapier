@@ -385,7 +385,7 @@ impl IntegrationParameters {
 
     /// The sliding speed of a contact up to which its static friction applies
     /// (`0.01` multiplied by [`Self::length_unit`]).
-    pub(crate) fn static_friction_speed(&self) -> Real {
+    pub fn static_friction_speed(&self) -> Real {
         0.01 * self.length_unit
     }
 

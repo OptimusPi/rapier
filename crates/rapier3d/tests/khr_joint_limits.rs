@@ -66,3 +66,26 @@ fn spring_limit_and_planar_distance_share_a_joint() {
     assert!((p.y + 0.0981).abs() < 0.005, "expected mg/k sag: {p:?}");
     assert!((0.499..=1.501).contains(&p.x), "{p:?}");
 }
+
+#[test]
+fn angular_spring_torque_is_independent_of_the_drift_correction_cap() {
+    fn speed(cap: Real) -> Real {
+        let mut world = PhysicsWorld::new();
+        world.gravity = Vector::ZERO;
+        world
+            .integration_parameters
+            .normalized_max_corrective_velocity = cap;
+        let anchor = world.insert_body(RigidBodyBuilder::fixed());
+        let body = world.insert_body(RigidBodyBuilder::dynamic().rotation(Vector::X * 0.2));
+        world.insert_collider(ColliderBuilder::ball(0.1).mass(1.0), Some(body));
+        let mut joint = GenericJoint::default();
+        joint.set_limits(JointAxis::AngX, [-0.01745, 0.01745]);
+        joint.limit_springs[JointAxis::AngX as usize] = Some([0.2, 0.0005]);
+        world.insert_impulse_joint(anchor, body, joint);
+        world.step();
+        world.bodies[body].angvel().x
+    }
+    let uncapped = speed(Real::MAX);
+    assert!(uncapped < -0.1, "expected restoring torque, got {uncapped}");
+    assert!((speed(3.0) - uncapped).abs() < 1e-5);
+}

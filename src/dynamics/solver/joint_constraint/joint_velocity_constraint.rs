@@ -186,9 +186,14 @@ impl JointConstraint<Real, 1> {
             locked_axes,
         );
 
+        let motor_coupling = if joint.couple_limits_only {
+            0
+        } else {
+            coupled_axes
+        };
         let start = len;
         for i in DIM..SPATIAL_DIM {
-            if (motor_axes & !coupled_axes) & (1 << i) != 0 {
+            if (motor_axes & !motor_coupling) & (1 << i) != 0 {
                 out[len] = builder.motor_angular(
                     [joint_id],
                     body1,
@@ -201,8 +206,10 @@ impl JointConstraint<Real, 1> {
             }
         }
         for i in 0..DIM {
-            if (motor_axes & !coupled_axes) & (1 << i) != 0 {
-                let limits = if limit_axes & (1 << i) != 0 {
+            if (motor_axes & !motor_coupling) & (1 << i) != 0 {
+                let limits = if (limit_axes & !coupled_axes) & (1 << i) != 0
+                    && joint.limit_springs[i].is_none()
+                {
                     Some([joint.limits[i].min, joint.limits[i].max])
                 } else {
                     None
@@ -222,11 +229,11 @@ impl JointConstraint<Real, 1> {
             }
         }
 
-        if (motor_axes & coupled_axes) & JointAxesMask::ANG_AXES.bits() != 0 {
+        if (motor_axes & motor_coupling) & JointAxesMask::ANG_AXES.bits() != 0 {
             // TODO: coupled angular motor constraint.
         }
 
-        if (motor_axes & coupled_axes) & JointAxesMask::LIN_AXES.bits() != 0 {
+        if (motor_axes & motor_coupling) & JointAxesMask::LIN_AXES.bits() != 0 {
             let limits = if (limit_axes & (1 << first_coupled_lin_axis_id)) != 0 {
                 Some([
                     joint.limits[first_coupled_lin_axis_id].min,
@@ -241,7 +248,7 @@ impl JointConstraint<Real, 1> {
                 [joint_id],
                 body1,
                 body2,
-                coupled_axes,
+                motor_coupling,
                 &joint.motors[first_coupled_lin_axis_id].motor_params(params.dt),
                 limits,
                 WritebackId::Motor(first_coupled_lin_axis_id),
@@ -284,6 +291,17 @@ impl JointConstraint<Real, 1> {
         }
 
         let limit_start = len;
+        // A spring's bias is a physical force. Capping it like positional drift
+        // clips the torque on low-inertia bodies even at small deflections.
+        let mut spring_params = *params;
+        spring_params.normalized_max_corrective_velocity = Real::MAX;
+        let limit_params = |i: usize| {
+            if joint.limit_springs[i].is_some() {
+                &spring_params
+            } else {
+                params
+            }
+        };
         let spring = |i: usize| {
             joint.limit_springs[i].map(|[k, d]| {
                 crate::dynamics::MotorModel::ForceBased.combine_coefficients(params.dt, k, d)
@@ -293,7 +311,7 @@ impl JointConstraint<Real, 1> {
         for i in DIM..SPATIAL_DIM {
             if (limit_axes & !coupled_axes) & (1 << i) != 0 {
                 out[len] = builder.limit_angular(
-                    params,
+                    limit_params(i),
                     [joint_id],
                     body1,
                     body2,
@@ -309,7 +327,7 @@ impl JointConstraint<Real, 1> {
         for i in 0..DIM {
             if (limit_axes & !coupled_axes) & (1 << i) != 0 {
                 out[len] = builder.limit_linear(
-                    params,
+                    limit_params(i),
                     [joint_id],
                     body1,
                     body2,
@@ -326,7 +344,7 @@ impl JointConstraint<Real, 1> {
         #[cfg(feature = "dim3")]
         if has_ang_coupling && (limit_axes & (1 << first_coupled_ang_axis_id)) != 0 {
             out[len] = builder.limit_angular_coupled(
-                params,
+                limit_params(first_coupled_ang_axis_id),
                 [joint_id],
                 body1,
                 body2,
@@ -344,7 +362,7 @@ impl JointConstraint<Real, 1> {
 
         if has_lin_coupling && (limit_axes & (1 << first_coupled_lin_axis_id)) != 0 {
             out[len] = builder.limit_linear_coupled(
-                params,
+                limit_params(first_coupled_lin_axis_id),
                 [joint_id],
                 body1,
                 body2,

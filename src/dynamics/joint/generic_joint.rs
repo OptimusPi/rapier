@@ -291,6 +291,9 @@ pub struct GenericJoint {
     /// coupled linear DoF is applied to all coupled linear DoF. Similarly, if multiple angular DoF are limited/motorized
     /// only the limits/motor configuration for the first coupled angular DoF is applied to all coupled angular DoF.
     pub coupled_axes: JointAxesMask,
+    /// Couple only limit rows, keeping motors on their authored axes.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub couple_limits_only: bool,
     /// The limits, along each degree of freedoms of this joint.
     ///
     /// Note that the limit must also be explicitly enabled by the `limit_axes` bitmask.
@@ -325,6 +328,7 @@ impl Default for GenericJoint {
             limit_axes: JointAxesMask::empty(),
             motor_axes: JointAxesMask::empty(),
             coupled_axes: JointAxesMask::empty(),
+            couple_limits_only: false,
             limits: [JointLimits::default(); SPATIAL_DIM],
             limit_springs: [None; SPATIAL_DIM],
             motors: [JointMotor::default(); SPATIAL_DIM],
@@ -357,7 +361,11 @@ impl GenericJoint {
             } else {
                 JointAxesMask::ANG_AXES
             };
-            let coupled = (self.coupled_axes & group).bits();
+            let coupled = if self.couple_limits_only {
+                0
+            } else {
+                (self.coupled_axes & group).bits()
+            };
             let motor = if coupled & axis != 0 {
                 &self.motors[coupled.trailing_zeros() as usize]
             } else {

@@ -892,6 +892,19 @@ impl DebugRenderPipeline {
                 let (vtx, idx) = s.to_outline(self.style.subdivisions);
                 backend.draw_polyline(object, &vtx, &idx, pos, Vector::splat(1.0), color)
             }
+            TypedShape::ScaledTaperedCylinder(s) => {
+                let (vtx, idx) = s.to_outline(self.style.subdivisions);
+                backend.draw_polyline(object, &vtx, &idx, pos, Vector::splat(1.0), color)
+            }
+            TypedShape::ScaledTaperedCapsule(s) => {
+                let (vtx, idx) = s.to_outline(self.style.subdivisions);
+                backend.draw_polyline(object, &vtx, &idx, pos, Vector::splat(1.0), color)
+            }
+            TypedShape::RoundTaperedCylinder(s) => {
+                let (vtx, idx) =
+                    s.to_outline(self.style.subdivisions, self.style.border_subdivisions);
+                backend.draw_polyline(object, &vtx, &idx, pos, Vector::splat(1.0), color)
+            }
             TypedShape::TaperedCapsule(s) => {
                 let (vtx, idx) = s.to_outline(self.style.subdivisions);
                 backend.draw_polyline(object, &vtx, &idx, pos, Vector::splat(1.0), color)
