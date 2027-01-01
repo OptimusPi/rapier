@@ -466,7 +466,19 @@ export class RevoluteImpulseJoint extends UnitImpulseJoint {
 }
 
 // #if DIM3
-export class GenericImpulseJoint extends ImpulseJoint {}
+export class GenericImpulseJoint extends ImpulseJoint {
+    public setCoupledAxes(mask: number, limitsOnly = false) {
+        this.rawSet.jointSetCoupledAxes(this.handle, mask, limitsOnly);
+    }
+
+    public setAxisLimits(axis: JointAxis, min: number, max: number) {
+        this.rawSet.jointSetLimits(this.handle, axis as number as RawJointAxis, min, max);
+    }
+
+    public setLimitSpring(axis: JointAxis, stiffness?: number, damping = 0) {
+        this.rawSet.jointSetLimitSpring(this.handle, axis as number as RawJointAxis, stiffness, damping);
+    }
+}
 
 export class SphericalImpulseJoint extends ImpulseJoint {
     /**

@@ -260,6 +260,12 @@ impl RawColliderSet {
             ShapeType::TaperedCylinder => RawShapeType::TaperedCylinder,
             #[cfg(feature = "dim3")]
             ShapeType::TaperedCapsule => RawShapeType::TaperedCapsule,
+            #[cfg(feature = "dim3")]
+            ShapeType::RoundTaperedCylinder => RawShapeType::RoundTaperedCylinder,
+            #[cfg(feature = "dim3")]
+            ShapeType::ScaledTaperedCapsule => RawShapeType::ScaledTaperedCapsule,
+            #[cfg(feature = "dim3")]
+            ShapeType::ScaledTaperedCylinder => RawShapeType::ScaledTaperedCylinder,
             ShapeType::RoundCuboid => RawShapeType::RoundCuboid,
             ShapeType::RoundTriangle => RawShapeType::RoundTriangle,
             #[cfg(feature = "dim3")]
@@ -1227,6 +1233,14 @@ impl RawColliderSet {
 
     pub fn coSetRestitution(&mut self, handle: FlatHandle, restitution: f32) {
         self.map_mut(handle, |co| co.set_restitution(restitution))
+    }
+
+    pub fn coStaticFriction(&self, handle: FlatHandle) -> Option<f32> {
+        self.map(handle, |co| co.static_friction())
+    }
+
+    pub fn coSetStaticFriction(&mut self, handle: FlatHandle, friction: Option<f32>) {
+        self.map_mut(handle, |co| co.set_static_friction(friction))
     }
 
     pub fn coSetFriction(&mut self, handle: FlatHandle, friction: f32) {

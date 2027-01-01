@@ -145,6 +145,9 @@ export class ColliderSet {
 
         let parent = hasParent ? bodies.get(parentHandle) : null;
         let collider = new Collider(this, handle, parent, desc.shape);
+        if (desc.staticFriction !== undefined) {
+            collider.setStaticFriction(desc.staticFriction);
+        }
         this.map.set(handle, collider);
         return collider;
     }
@@ -238,6 +241,9 @@ export class ColliderSet {
 
         let parent = bodies.get(parentHandle);
         let collider = new Collider(this, handle, parent, desc.shape);
+        if (desc.staticFriction !== undefined) {
+            collider.setStaticFriction(desc.staticFriction);
+        }
         this.map.set(handle, collider);
         return collider;
     }

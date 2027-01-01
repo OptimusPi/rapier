@@ -350,6 +350,32 @@ impl RawRigidBodySet {
         })
     }
 
+    /// Sets additional mass-properties given in an unscaled body frame, after applying a
+    /// non-uniform `scale` with fixed mass (parry `MassProperties::scaled_nonuniformly`,
+    /// re-diagonalized by glamx `SymmetricEigen3`). Zero principal inertia stays locked.
+    #[cfg(feature = "dim3")]
+    pub fn rbSetAdditionalMassPropertiesScaled(
+        &mut self,
+        handle: FlatHandle,
+        mass: f32,
+        centerOfMass: &RawVector,
+        principalAngularInertia: &RawVector,
+        angularInertiaFrame: &RawRotation,
+        scale: &RawVector,
+        wake_up: bool,
+    ) {
+        self.map_mut(handle, |rb| {
+            let mprops = MassProperties::with_principal_inertia_frame(
+                centerOfMass.0.into(),
+                mass,
+                principalAngularInertia.0,
+                angularInertiaFrame.0,
+            )
+            .scaled_nonuniformly(scale.0.into());
+            rb.set_additional_mass_properties(mprops, wake_up)
+        })
+    }
+
     #[cfg(feature = "dim2")]
     pub fn rbSetAdditionalMassProperties(
         &mut self,

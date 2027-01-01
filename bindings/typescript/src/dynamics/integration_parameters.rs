@@ -13,6 +13,11 @@ impl RawIntegrationParameters {
     }
 
     #[wasm_bindgen(getter)]
+    pub fn staticFrictionSpeed(&self) -> f32 {
+        self.0.static_friction_speed()
+    }
+
+    #[wasm_bindgen(getter)]
     pub fn dt(&self) -> f32 {
         self.0.dt
     }

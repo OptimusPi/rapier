@@ -1005,6 +1005,40 @@ export class RigidBody {
         rawInertiaFrame.free();
     }
 
+    /**
+     * Like `setAdditionalMassProperties`, but the mass-properties are given in an unscaled
+     * frame and Rapier applies a non-uniform `scale` with fixed mass (parry
+     * `MassProperties::scaled_nonuniformly`). A zero principal inertia stays a locked axis.
+     */
+    public setAdditionalMassPropertiesScaled(
+        mass: number,
+        centerOfMass: Vector,
+        principalAngularInertia: Vector,
+        angularInertiaLocalFrame: Rotation,
+        scale: Vector,
+        wakeUp: boolean,
+    ) {
+        let rawCom = VectorOps.intoRaw(centerOfMass);
+        let rawPrincipalInertia = VectorOps.intoRaw(principalAngularInertia);
+        let rawInertiaFrame = RotationOps.intoRaw(angularInertiaLocalFrame);
+        let rawScale = VectorOps.intoRaw(scale);
+
+        this.rawSet.rbSetAdditionalMassPropertiesScaled(
+            this.handle,
+            mass,
+            rawCom,
+            rawPrincipalInertia,
+            rawInertiaFrame,
+            rawScale,
+            wakeUp,
+        );
+
+        rawCom.free();
+        rawPrincipalInertia.free();
+        rawInertiaFrame.free();
+        rawScale.free();
+    }
+
     // #endif
 
     // #if DIM2

@@ -235,6 +235,25 @@ impl RawImpulseJointSet {
         self.map(handle, |j| j.data.limits[axis as usize].max)
     }
 
+    pub fn jointSetCoupledAxes(&mut self, handle: FlatHandle, axes: u8, limits_only: bool) {
+        self.map_mut(handle, |j| {
+            j.data.couple_limits_only = limits_only;
+            j.data.coupled_axes = rapier::dynamics::JointAxesMask::from_bits_truncate(axes);
+        });
+    }
+
+    pub fn jointSetLimitSpring(
+        &mut self,
+        handle: FlatHandle,
+        axis: RawJointAxis,
+        stiffness: Option<f32>,
+        damping: f32,
+    ) {
+        self.map_mut(handle, |j| {
+            j.data.limit_springs[axis as usize] = stiffness.map(|k| [k, damping]);
+        });
+    }
+
     /// Enables and sets the joint limits
     pub fn jointSetLimits(&mut self, handle: FlatHandle, axis: RawJointAxis, min: f32, max: f32) {
         self.map_mut(handle, |j| {

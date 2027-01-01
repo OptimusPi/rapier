@@ -31,6 +31,9 @@ import {
     RoundCone,
     TaperedCylinder,
     TaperedCapsule,
+    RoundTaperedCylinder,
+    ScaledTaperedCapsule,
+    ScaledTaperedCylinder,
     ConvexPolyhedron,
     RoundConvexPolyhedron,
     HeightFieldFlags,
@@ -366,6 +369,15 @@ export class Collider {
      */
     public setFriction(friction: number) {
         this.colliderSet.raw.coSetFriction(this.handle, friction);
+    }
+
+    /** An absent coefficient follows dynamic friction. */
+    public staticFriction(): number | undefined {
+        return this.colliderSet.raw.coStaticFriction(this.handle);
+    }
+
+    public setStaticFriction(value?: number) {
+        this.colliderSet.raw.coSetStaticFriction(this.handle, value);
     }
 
     /**
@@ -1447,6 +1459,7 @@ export class ColliderDesc {
     // #endif
     density: number;
     friction: number;
+    staticFriction?: number;
     restitution: number;
     rotation: Rotation;
     translation: Vector;
@@ -1824,6 +1837,41 @@ export class ColliderDesc {
         return new ColliderDesc(shape);
     }
 
+    public static roundTaperedCylinder(
+        halfHeight: number,
+        radiusBottom: number,
+        radiusTop: number,
+        borderRadius: number,
+    ): ColliderDesc {
+        return new ColliderDesc(new RoundTaperedCylinder(halfHeight, radiusBottom, radiusTop, borderRadius));
+    }
+
+    public static scaledTaperedCapsule(
+        halfHeight: number,
+        radiusBottom: number,
+        radiusTop: number,
+        scaleX: number,
+        scaleY: number,
+        scaleZ: number,
+    ): ColliderDesc {
+        return new ColliderDesc(new ScaledTaperedCapsule(halfHeight, radiusBottom, radiusTop, scaleX, scaleY, scaleZ));
+    }
+
+    public static scaledTaperedCylinder(
+        halfHeight: number,
+        radiusBottom: number,
+        radiusTop: number,
+        scaleX: number,
+        scaleY: number,
+        scaleZ: number,
+    ): ColliderDesc {
+        return new ColliderDesc(new ScaledTaperedCylinder(halfHeight, radiusBottom, radiusTop, scaleX, scaleY, scaleZ));
+    }
+
+    public static ellipsoid(rx: number, ry: number, rz: number): ColliderDesc {
+        return ColliderDesc.scaledTaperedCapsule(0, 1, 1, rx, ry, rz);
+    }
+
     /**
      * Create a new collider descriptor with a tapered cylinder (circular frustum) shape.
      *
@@ -2193,6 +2241,11 @@ export class ColliderDesc {
      */
     public setFriction(friction: number): ColliderDesc {
         this.friction = friction;
+        return this;
+    }
+
+    public setStaticFriction(value?: number): ColliderDesc {
+        this.staticFriction = value;
         return this;
     }
 

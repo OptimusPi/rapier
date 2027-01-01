@@ -25,6 +25,11 @@ export class IntegrationParameters {
         return this.raw.dt;
     }
 
+    /** Relative tangential speed threshold in world units per second. */
+    get staticFrictionSpeed(): number {
+        return this.raw.staticFrictionSpeed;
+    }
+
     /**
      * The Error Reduction Parameter in `[0, 1]` is the proportion of
      * the positional error to be corrected at each time step (default: `0.2`).

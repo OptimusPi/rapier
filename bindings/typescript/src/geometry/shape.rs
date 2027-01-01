@@ -205,6 +205,9 @@ pub enum RawShapeType {
     Voxels = 18,
     TaperedCylinder = 19,
     TaperedCapsule = 20,
+    RoundTaperedCylinder = 21,
+    ScaledTaperedCapsule = 22,
+    ScaledTaperedCylinder = 23,
 }
 
 /// Parameters for VHACD convex decomposition algorithm
@@ -329,6 +332,14 @@ impl RawShape {
             rapier::geometry::ShapeType::TaperedCylinder => RawShapeType::TaperedCylinder,
             #[cfg(feature = "dim3")]
             rapier::geometry::ShapeType::TaperedCapsule => RawShapeType::TaperedCapsule,
+            #[cfg(feature = "dim3")]
+            rapier::geometry::ShapeType::RoundTaperedCylinder => RawShapeType::RoundTaperedCylinder,
+            #[cfg(feature = "dim3")]
+            rapier::geometry::ShapeType::ScaledTaperedCapsule => RawShapeType::ScaledTaperedCapsule,
+            #[cfg(feature = "dim3")]
+            rapier::geometry::ShapeType::ScaledTaperedCylinder => {
+                RawShapeType::ScaledTaperedCylinder
+            }
             rapier::geometry::ShapeType::RoundCuboid => RawShapeType::RoundCuboid,
             rapier::geometry::ShapeType::RoundTriangle => RawShapeType::RoundTriangle,
             #[cfg(feature = "dim3")]
@@ -770,6 +781,91 @@ impl RawShape {
     #[cfg(feature = "dim3")]
     pub fn roundCone(halfHeight: f32, radius: f32, borderRadius: f32) -> Self {
         Self(SharedShape::round_cone(halfHeight, radius, borderRadius))
+    }
+
+    #[cfg(feature = "dim3")]
+    pub fn roundTaperedCylinder(
+        halfHeight: f32,
+        radiusBottom: f32,
+        radiusTop: f32,
+        borderRadius: f32,
+    ) -> Self {
+        Self(SharedShape::round_tapered_cylinder(
+            halfHeight,
+            radiusBottom,
+            radiusTop,
+            borderRadius,
+        ))
+    }
+
+    #[cfg(feature = "dim3")]
+    pub fn scaledTaperedCapsule(
+        halfHeight: f32,
+        radiusBottom: f32,
+        radiusTop: f32,
+        scaleX: f32,
+        scaleY: f32,
+        scaleZ: f32,
+    ) -> Self {
+        Self(SharedShape::scaled_tapered_capsule(
+            halfHeight,
+            radiusBottom,
+            radiusTop,
+            Vector::new(scaleX, scaleY, scaleZ),
+        ))
+    }
+
+    #[cfg(feature = "dim3")]
+    pub fn scaledTaperedCylinder(
+        halfHeight: f32,
+        radiusBottom: f32,
+        radiusTop: f32,
+        scaleX: f32,
+        scaleY: f32,
+        scaleZ: f32,
+    ) -> Self {
+        Self(SharedShape::scaled_tapered_cylinder(
+            halfHeight,
+            radiusBottom,
+            radiusTop,
+            Vector::new(scaleX, scaleY, scaleZ),
+        ))
+    }
+
+    #[cfg(feature = "dim3")]
+    pub fn taperedParameters(&self) -> Vec<f32> {
+        if let Some(s) = self.0.as_round_tapered_cylinder() {
+            let core = &s.inner_shape;
+            return vec![
+                core.half_height,
+                core.radius_bottom,
+                core.radius_top,
+                s.border_radius,
+            ];
+        }
+        if let Some(s) = self.0.as_scaled_tapered_capsule() {
+            let core = &s.inner_shape;
+            return vec![
+                core.half_height,
+                core.radius_bottom,
+                core.radius_top,
+                s.scale.x,
+                s.scale.y,
+                s.scale.z,
+            ];
+        }
+        if let Some(s) = self.0.as_scaled_tapered_cylinder() {
+            let core = &s.inner_shape;
+            return vec![
+                core.half_height,
+                core.radius_bottom,
+                core.radius_top,
+                s.scale.x,
+                s.scale.y,
+                s.scale.z,
+            ];
+        }
+        Vec::new()
     }
 
     #[cfg(feature = "dim3")]

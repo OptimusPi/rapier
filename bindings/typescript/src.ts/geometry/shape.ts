@@ -221,6 +221,10 @@ export abstract class Shape {
                 radius = rawSet.coRadius(handle);
                 borderRadius = rawSet.coRoundRadius(handle);
                 return new RoundCone(halfHeight, radius, borderRadius);
+            case RawShapeType.RoundTaperedCylinder:
+            case RawShapeType.ScaledTaperedCapsule:
+            case RawShapeType.ScaledTaperedCylinder:
+                return Shape.fromRawShape(rawSet.coShape(handle));
             case RawShapeType.TaperedCylinder:
                 halfHeight = rawSet.coHalfHeight(handle);
                 return new TaperedCylinder(
@@ -443,6 +447,18 @@ export abstract class Shape {
                     radius = rawShape.radius();
                     borderRadius = rawShape.roundRadius();
                     return new RoundCone(halfHeight, radius, borderRadius);
+                case RawShapeType.RoundTaperedCylinder: {
+                    const p = rawShape.taperedParameters();
+                    return new RoundTaperedCylinder(p[0], p[1], p[2], p[3]);
+                }
+                case RawShapeType.ScaledTaperedCapsule: {
+                    const p = rawShape.taperedParameters();
+                    return new ScaledTaperedCapsule(p[0], p[1], p[2], p[3], p[4], p[5]);
+                }
+                case RawShapeType.ScaledTaperedCylinder: {
+                    const p = rawShape.taperedParameters();
+                    return new ScaledTaperedCylinder(p[0], p[1], p[2], p[3], p[4], p[5]);
+                }
                 case RawShapeType.TaperedCylinder:
                     halfHeight = rawShape.halfHeight();
                     return new TaperedCylinder(
@@ -840,6 +856,9 @@ export enum ShapeType {
     Voxels = 18,
     TaperedCylinder = 19,
     TaperedCapsule = 20,
+    RoundTaperedCylinder = 21,
+    ScaledTaperedCapsule = 22,
+    ScaledTaperedCylinder = 23,
 }
 
 // NOTE: this **must** match the bits in the HeightFieldFlags on the rust side.
@@ -2041,6 +2060,61 @@ export class RoundCone extends Shape {
             this.radius,
             this.borderRadius,
         );
+    }
+}
+
+export class RoundTaperedCylinder extends Shape {
+    readonly type = ShapeType.RoundTaperedCylinder;
+
+    constructor(
+        public halfHeight: number,
+        public radiusBottom: number,
+        public radiusTop: number,
+        public borderRadius: number,
+    ) {
+        super();
+    }
+
+    public intoRaw(): RawShape {
+        return RawShape.roundTaperedCylinder(this.halfHeight, this.radiusBottom, this.radiusTop, this.borderRadius);
+    }
+}
+
+export class ScaledTaperedCapsule extends Shape {
+    readonly type = ShapeType.ScaledTaperedCapsule;
+
+    constructor(
+        public halfHeight: number,
+        public radiusBottom: number,
+        public radiusTop: number,
+        public scaleX: number,
+        public scaleY: number,
+        public scaleZ: number,
+    ) {
+        super();
+    }
+
+    public intoRaw(): RawShape {
+        return RawShape.scaledTaperedCapsule(this.halfHeight, this.radiusBottom, this.radiusTop, this.scaleX, this.scaleY, this.scaleZ);
+    }
+}
+
+export class ScaledTaperedCylinder extends Shape {
+    readonly type = ShapeType.ScaledTaperedCylinder;
+
+    constructor(
+        public halfHeight: number,
+        public radiusBottom: number,
+        public radiusTop: number,
+        public scaleX: number,
+        public scaleY: number,
+        public scaleZ: number,
+    ) {
+        super();
+    }
+
+    public intoRaw(): RawShape {
+        return RawShape.scaledTaperedCylinder(this.halfHeight, this.radiusBottom, this.radiusTop, this.scaleX, this.scaleY, this.scaleZ);
     }
 }
 
