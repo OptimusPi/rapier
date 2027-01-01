@@ -244,24 +244,41 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             }
         }
 
-        // FIXME: handle min limit too.
-
         let dist = lin_jac.simd_length();
         let inv_dist = crate::utils::simd_inv(dist);
         lin_jac *= inv_dist;
         ang_jac1 *= inv_dist;
         ang_jac2 *= inv_dist;
 
-        let rhs_wo_bias = (dist - limits[1]).simd_min(zero) * N::splat(params.inv_dt());
-
+        // Coincident anchors have no radial direction. Use the first coupled
+        // axis, including its moment arms, to separate a positive minimum.
+        if dist == zero && limits[0] != zero {
+            return self.limit_linear(
+                params,
+                joint_id,
+                body1,
+                body2,
+                coupled_axes.trailing_zeros() as usize,
+                limits,
+                writeback_id,
+                erp_inv_dt,
+                cfm_coeff,
+            );
+        }
         let ii_ang_jac1 = body1.ii.transform_vector(ang_jac1);
         let ii_ang_jac2 = body2.ii.transform_vector(ang_jac2);
-
         let max_bias = N::splat(params.max_corrective_velocity());
-        let rhs_bias =
-            ((dist - limits[1]).simd_max(zero) * erp_inv_dt).simd_clamp(-max_bias, max_bias);
-        let rhs = rhs_wo_bias + rhs_bias;
-        let impulse_bounds = [N::zero(), N::splat(Real::INFINITY)];
+        let lower = limits[0].simd_max(zero);
+        let rhs_wo_bias = (dist - limits[1]).simd_min(zero) * N::splat(params.inv_dt());
+        let below = dist.simd_le(lower) & lower.simd_gt(zero);
+        let rhs_wo_bias = zero.select(below, rhs_wo_bias);
+        let rhs = rhs_wo_bias
+            + (((dist - limits[1]).simd_max(zero) - (lower - dist).simd_max(zero)) * erp_inv_dt)
+                .simd_clamp(-max_bias, max_bias);
+        let impulse_bounds = [
+            N::splat(-Real::INFINITY).select(below, zero),
+            zero.select(below & dist.simd_lt(limits[1]), N::splat(Real::INFINITY)),
+        ];
 
         JointConstraint {
             joint_id,
@@ -737,19 +754,24 @@ impl JointConstraintHelper<Real> {
         erp_inv_dt: Real,
         cfm_coeff: Real,
     ) -> JointConstraint<Real, 1> {
-        // NOTE: right now, this only supports exactly 2 coupled axes.
-        let ang_coupled_axes = coupled_axes >> DIM;
-        assert_eq!(ang_coupled_axes.count_ones(), 2);
-        let not_coupled_index = ang_coupled_axes.trailing_ones() as usize;
-        let axis1 = self.basis.column(not_coupled_index);
-        let axis2 = self.basis2.column(not_coupled_index);
-
-        let rot = Rot3::from_rotation_arc(axis1, axis2);
-        let (mut ang_jac, angle) = rot.to_axis_angle();
-
-        if angle == 0.0 {
-            ang_jac = axis1.orthonormal_basis()[0];
-        }
+        let angular = coupled_axes >> DIM;
+        let (ang_jac, angle) = if angular.count_ones() == 3 {
+            let (axis, angle) = self.ang_err.to_axis_angle();
+            (self.basis * axis, angle)
+        } else {
+            let free = angular.trailing_ones() as usize;
+            let axis1 = self.basis.column(free);
+            let axis2 = self.basis2.column(free);
+            let (axis, angle) = Rot3::from_rotation_arc(axis1, axis2).to_axis_angle();
+            (
+                if angle == 0.0 {
+                    axis1.orthonormal_basis()[0]
+                } else {
+                    axis
+                },
+                angle,
+            )
+        };
 
         let min_enabled = angle <= limits[0];
         let max_enabled = limits[1] <= angle;

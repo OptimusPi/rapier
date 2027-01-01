@@ -283,6 +283,13 @@ impl JointConstraint<Real, 1> {
             }
         }
 
+        let limit_start = len;
+        let spring = |i: usize| {
+            joint.limit_springs[i].map(|[k, d]| {
+                crate::dynamics::MotorModel::ForceBased.combine_coefficients(params.dt, k, d)
+            })
+        };
+        let limit_erp = |i| spring(i).map_or(erp_inv_dt, |v| v.0);
         for i in DIM..SPATIAL_DIM {
             if (limit_axes & !coupled_axes) & (1 << i) != 0 {
                 out[len] = builder.limit_angular(
@@ -293,7 +300,7 @@ impl JointConstraint<Real, 1> {
                     i - DIM,
                     ang_limits[i - DIM],
                     WritebackId::Limit(i),
-                    erp_inv_dt,
+                    limit_erp(i),
                     cfm_coeff,
                 );
                 len += 1;
@@ -309,7 +316,7 @@ impl JointConstraint<Real, 1> {
                     i,
                     [joint.limits[i].min, joint.limits[i].max],
                     WritebackId::Limit(i),
-                    erp_inv_dt,
+                    limit_erp(i),
                     cfm_coeff,
                 );
                 len += 1;
@@ -329,7 +336,7 @@ impl JointConstraint<Real, 1> {
                     joint.limits[first_coupled_ang_axis_id].max,
                 ],
                 WritebackId::Limit(first_coupled_ang_axis_id),
-                erp_inv_dt,
+                limit_erp(first_coupled_ang_axis_id),
                 cfm_coeff,
             );
             len += 1;
@@ -347,10 +354,23 @@ impl JointConstraint<Real, 1> {
                     joint.limits[first_coupled_lin_axis_id].max,
                 ],
                 WritebackId::Limit(first_coupled_lin_axis_id),
-                erp_inv_dt,
+                limit_erp(first_coupled_lin_axis_id),
                 cfm_coeff,
             );
             len += 1;
+        }
+        for row in &mut out[limit_start..len] {
+            if let WritebackId::Limit(i) = row.writeback_id {
+                if let Some((_, coeff, gain)) = spring(i) {
+                    row.cfm_coeff = coeff;
+                    row.cfm_gain = gain;
+                    // Spring velocity is physical and survives the stabilization pass.
+                    row.rhs_wo_bias = row.rhs;
+                    if gain == 0.0 {
+                        row.impulse_bounds = [0.0; 2];
+                    }
+                }
+            }
         }
         JointConstraintHelper::finalize_constraints(&mut out[start..len]);
 

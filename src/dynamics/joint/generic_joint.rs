@@ -297,6 +297,9 @@ pub struct GenericJoint {
     /// For coupled degrees of freedoms (DoF), only the first linear (resp. angular) coupled DoF limit and `limit_axis`
     /// bitmask is applied to the coupled linear (resp. angular) axes.
     pub limits: [JointLimits<Real>; SPATIAL_DIM],
+    /// Optional force-based [stiffness, damping] for each limit row.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub limit_springs: [Option<[Real; 2]>; SPATIAL_DIM],
     /// The motors, along each degree of freedoms of this joint.
     ///
     /// Note that the motor must also be explicitly enabled by the `motor_axes` bitmask.
@@ -323,6 +326,7 @@ impl Default for GenericJoint {
             motor_axes: JointAxesMask::empty(),
             coupled_axes: JointAxesMask::empty(),
             limits: [JointLimits::default(); SPATIAL_DIM],
+            limit_springs: [None; SPATIAL_DIM],
             motors: [JointMotor::default(); SPATIAL_DIM],
             softness: SpringCoefficients::joint_defaults(),
             contacts_enabled: true,
@@ -381,7 +385,9 @@ impl GenericJoint {
             == 0;
         #[cfg(feature = "dim3")]
         let motors_ok = (self.active_motor_axes().bits() & !self.locked_axes.bits()) == 0;
-        motors_ok && (self.limit_axes & self.coupled_axes).is_empty()
+        motors_ok
+            && self.limit_springs.iter().all(Option::is_none)
+            && (self.limit_axes & self.coupled_axes).is_empty()
     }
 
     /// The constraint-row layout signature of this joint: joints sharing it emit
