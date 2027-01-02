@@ -313,10 +313,32 @@ pub struct GenericJoint {
     pub softness: SpringCoefficients<Real>,
     /// Are contacts between the attached rigid-bodies enabled?
     pub contacts_enabled: bool,
+    /// Maximum linear force magnitude (N) before this joint automatically breaks.
+    /// Defaults to `Real::MAX` (unbreakable).
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(default = "default_break_threshold")
+    )]
+    pub break_force: Real,
+    /// Maximum angular torque magnitude (N*m) before this joint automatically breaks.
+    /// Defaults to `Real::MAX` (unbreakable).
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(default = "default_break_threshold")
+    )]
+    pub break_torque: Real,
+    /// Whether this joint has been broken by exceeding its break force or torque threshold.
+    #[cfg_attr(feature = "serde-serialize", serde(default))]
+    pub is_broken: bool,
     /// Whether the joint is enabled.
     pub enabled: JointEnabled,
     /// User-defined data associated to this joint.
     pub user_data: u128,
+}
+
+#[cfg(feature = "serde-serialize")]
+fn default_break_threshold() -> Real {
+    Real::MAX
 }
 
 impl Default for GenericJoint {
@@ -334,6 +356,9 @@ impl Default for GenericJoint {
             motors: [JointMotor::default(); SPATIAL_DIM],
             softness: SpringCoefficients::joint_defaults(),
             contacts_enabled: true,
+            break_force: Real::MAX,
+            break_torque: Real::MAX,
+            is_broken: false,
             enabled: JointEnabled::Enabled,
             user_data: 0,
         }
@@ -544,6 +569,36 @@ impl GenericJoint {
     pub fn set_contacts_enabled(&mut self, enabled: bool) -> &mut Self {
         self.contacts_enabled = enabled;
         self
+    }
+
+    /// Maximum linear force magnitude (N) before this joint automatically breaks.
+    #[must_use]
+    pub fn break_force(&self) -> Real {
+        self.break_force
+    }
+
+    /// Sets the maximum linear force magnitude (N) before this joint automatically breaks.
+    pub fn set_break_force(&mut self, max_force: Real) -> &mut Self {
+        self.break_force = max_force;
+        self
+    }
+
+    /// Maximum angular torque magnitude (N*m) before this joint automatically breaks.
+    #[must_use]
+    pub fn break_torque(&self) -> Real {
+        self.break_torque
+    }
+
+    /// Sets the maximum angular torque magnitude (N*m) before this joint automatically breaks.
+    pub fn set_break_torque(&mut self, max_torque: Real) -> &mut Self {
+        self.break_torque = max_torque;
+        self
+    }
+
+    /// Whether this joint has been broken by exceeding its break force or torque threshold.
+    #[must_use]
+    pub fn is_broken(&self) -> bool {
+        self.is_broken
     }
 
     /// Sets the spring coefficients controlling this joint constraint’s softness.
@@ -772,6 +827,20 @@ impl GenericJointBuilder {
     #[must_use]
     pub fn contacts_enabled(mut self, enabled: bool) -> Self {
         self.0.contacts_enabled = enabled;
+        self
+    }
+
+    /// Sets the maximum linear force magnitude (N) before this joint automatically breaks.
+    #[must_use]
+    pub fn break_force(mut self, max_force: Real) -> Self {
+        self.0.break_force = max_force;
+        self
+    }
+
+    /// Sets the maximum angular torque magnitude (N*m) before this joint automatically breaks.
+    #[must_use]
+    pub fn break_torque(mut self, max_torque: Real) -> Self {
+        self.0.break_torque = max_torque;
         self
     }
 

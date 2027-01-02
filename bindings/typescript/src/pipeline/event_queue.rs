@@ -1,7 +1,7 @@
 use crate::dynamics::RawSoftBodyTearEvent;
 use crate::utils;
 use crate::utils::FlatHandle;
-use rapier::dynamics::SoftBodyTearEvent;
+use rapier::dynamics::{ImpulseJointBreakEvent, SoftBodyTearEvent};
 use rapier::geometry::{CollisionEvent, ContactForceEvent};
 use rapier::pipeline::ChannelEventCollector;
 use std::sync::mpsc::Receiver;
@@ -15,7 +15,53 @@ pub struct RawEventQueue {
     collision_events: Receiver<CollisionEvent>,
     contact_force_events: Receiver<ContactForceEvent>,
     soft_body_tear_events: Receiver<SoftBodyTearEvent>,
+    impulse_joint_break_events: Receiver<ImpulseJointBreakEvent>,
     pub(crate) auto_drain: bool,
+}
+
+#[wasm_bindgen]
+pub struct RawImpulseJointBreakEvent(ImpulseJointBreakEvent);
+
+#[wasm_bindgen]
+impl RawImpulseJointBreakEvent {
+    /// The handle of the joint that broke.
+    pub fn handle(&self) -> FlatHandle {
+        crate::utils::flat_handle(self.0.handle.0)
+    }
+
+    /// The first rigid-body attached to the broken joint.
+    pub fn body1(&self) -> FlatHandle {
+        crate::utils::flat_handle(self.0.body1.0)
+    }
+
+    /// The second rigid-body attached to the broken joint.
+    pub fn body2(&self) -> FlatHandle {
+        crate::utils::flat_handle(self.0.body2.0)
+    }
+
+    /// Total world-space linear impulse (N*s) applied by the joint on body 1 on the breaking step.
+    pub fn forceImpulse(&self, scratch_buffer: &js_sys::Float32Array) {
+        let u = self.0.force_impulse;
+        scratch_buffer.set_index(0, u.x);
+        scratch_buffer.set_index(1, u.y);
+        #[cfg(feature = "dim3")]
+        scratch_buffer.set_index(2, u.z);
+    }
+
+    /// Total angular impulse (N*m*s) applied by the joint on body 1 on the breaking step.
+    #[cfg(feature = "dim2")]
+    pub fn torqueImpulse(&self) -> f32 {
+        self.0.torque_impulse
+    }
+
+    /// Total world-space angular impulse (N*m*s) applied by the joint on body 1 on the breaking step.
+    #[cfg(feature = "dim3")]
+    pub fn torqueImpulse(&self, scratch_buffer: &js_sys::Float32Array) {
+        let u = self.0.torque_impulse;
+        scratch_buffer.set_index(0, u.x);
+        scratch_buffer.set_index(1, u.y);
+        scratch_buffer.set_index(2, u.z);
+    }
 }
 
 #[wasm_bindgen]
@@ -91,17 +137,20 @@ impl RawEventQueue {
         let collision_channel = std::sync::mpsc::channel();
         let contact_force_channel = std::sync::mpsc::channel();
         let soft_body_tear_channel = std::sync::mpsc::channel();
+        let impulse_joint_break_channel = std::sync::mpsc::channel();
         let collector = ChannelEventCollector::new(
             collision_channel.0,
             contact_force_channel.0,
             soft_body_tear_channel.0,
-        );
+        )
+        .with_impulse_joint_break_events(impulse_joint_break_channel.0);
 
         Self {
             collector,
             collision_events: collision_channel.1,
             contact_force_events: contact_force_channel.1,
             soft_body_tear_events: soft_body_tear_channel.1,
+            impulse_joint_break_events: impulse_joint_break_channel.1,
             auto_drain: autoDrain,
         }
     }
@@ -158,10 +207,20 @@ impl RawEventQueue {
         }
     }
 
+    /// Applies the given javascript closure on each impulse-joint break event of this collector,
+    /// then clears the internal break event buffer.
+    pub fn drainImpulseJointBreakEvents(&mut self, f: &js_sys::Function) {
+        let this = JsValue::null();
+        while let Ok(event) = self.impulse_joint_break_events.try_recv() {
+            let _ = f.call1(&this, &JsValue::from(RawImpulseJointBreakEvent(event)));
+        }
+    }
+
     /// Removes all events contained by this collector.
     pub fn clear(&self) {
         while let Ok(_) = self.collision_events.try_recv() {}
         while let Ok(_) = self.contact_force_events.try_recv() {}
         while let Ok(_) = self.soft_body_tear_events.try_recv() {}
+        while let Ok(_) = self.impulse_joint_break_events.try_recv() {}
     }
 }

@@ -408,6 +408,12 @@ impl PhysicsPipeline {
             self.staged_solver
                 .soft_constraints
                 .writeback_contacts(narrow_phase);
+
+            impulse_joints.apply_breakaway_thresholds(
+                &self.joint_constraint_indices,
+                integration_parameters.dt,
+                events,
+            );
         }
 
         // Generate contact force events if needed, and update each pair's

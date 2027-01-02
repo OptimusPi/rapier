@@ -69,3 +69,20 @@ impl ImpulseJoint {
         self.body2
     }
 }
+
+/// Event emitted when an impulse joint automatically breaks because its linear force or angular
+/// torque impulse exceeded its configured threshold during a step.
+#[cfg_attr(feature = "serde-serialize", derive(Serialize, Deserialize))]
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct ImpulseJointBreakEvent {
+    /// The handle of the joint that broke.
+    pub handle: ImpulseJointHandle,
+    /// The first rigid-body attached to the broken joint.
+    pub body1: RigidBodyHandle,
+    /// The second rigid-body attached to the broken joint.
+    pub body2: RigidBodyHandle,
+    /// Total world-space linear impulse (N*s) applied by the joint on body 1 on the breaking step.
+    pub force_impulse: crate::math::Vector,
+    /// Total world-space angular impulse (N*m*s) applied by the joint on body 1 on the breaking step.
+    pub torque_impulse: crate::math::AngVector,
+}

@@ -352,6 +352,41 @@ export class ImpulseJoint {
     public contactsEnabled(): boolean {
         return this.rawSet.jointContactsEnabled(this.handle);
     }
+
+    /**
+     * Maximum linear force magnitude (N) before this joint automatically breaks.
+     */
+    public breakForce(): number {
+        return this.rawSet.jointBreakForce(this.handle);
+    }
+
+    /**
+     * Sets the maximum linear force magnitude (N) before this joint automatically breaks.
+     */
+    public setBreakForce(maxForce: number) {
+        this.rawSet.jointSetBreakForce(this.handle, maxForce);
+    }
+
+    /**
+     * Maximum angular torque magnitude (N*m) before this joint automatically breaks.
+     */
+    public breakTorque(): number {
+        return this.rawSet.jointBreakTorque(this.handle);
+    }
+
+    /**
+     * Sets the maximum angular torque magnitude (N*m) before this joint automatically breaks.
+     */
+    public setBreakTorque(maxTorque: number) {
+        this.rawSet.jointSetBreakTorque(this.handle, maxTorque);
+    }
+
+    /**
+     * Indicates if this joint has automatically broken.
+     */
+    public isBroken(): boolean {
+        return this.rawSet.jointIsBroken(this.handle);
+    }
 }
 
 export class UnitImpulseJoint extends ImpulseJoint {

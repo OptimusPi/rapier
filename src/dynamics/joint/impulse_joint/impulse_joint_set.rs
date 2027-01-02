@@ -356,6 +356,62 @@ impl ImpulseJointSet {
         &mut self.joint_graph.graph.edges[..]
     }
 
+    /// Checks active joints in `joint_indices` against their break force/torque thresholds.
+    ///
+    /// Any joint whose total linear or angular impulse exceeds `break_force * dt` or
+    /// `break_torque * dt` is disabled, marked `is_broken = true`, queued for island unlinking,
+    /// its attached bodies are queued to wake up, and an `ImpulseJointBreakEvent` is emitted.
+    /// The breaking step's `total_force_impulse` / `total_torque_impulse` are preserved for inspection.
+    pub(crate) fn apply_breakaway_thresholds(
+        &mut self,
+        joint_indices: &[usize],
+        dt: crate::math::Real,
+        events: &dyn crate::pipeline::EventHandler,
+    ) {
+        if dt <= 0.0 {
+            return;
+        }
+        let mut broke_any = false;
+        for &edge_idx in joint_indices {
+            let joint = &mut self.joint_graph.graph.edges[edge_idx].weight;
+            if !joint.data.is_enabled() {
+                continue;
+            }
+            let max_f = joint.data.break_force;
+            let max_t = joint.data.break_torque;
+            if !max_f.is_finite() && !max_t.is_finite() {
+                continue;
+            }
+            let force_mag = joint.total_force_impulse.length();
+            #[cfg(feature = "dim2")]
+            let torque_mag = joint.total_torque_impulse.abs();
+            #[cfg(feature = "dim3")]
+            let torque_mag = joint.total_torque_impulse.length();
+
+            let force_exceeded = max_f.is_finite() && force_mag > max_f * dt;
+            let torque_exceeded = max_t.is_finite() && torque_mag > max_t * dt;
+            if force_exceeded || torque_exceeded {
+                joint.data.set_enabled(false);
+                joint.data.is_broken = true;
+                let event = crate::dynamics::ImpulseJointBreakEvent {
+                    handle: joint.handle,
+                    body1: joint.body1,
+                    body2: joint.body2,
+                    force_impulse: joint.total_force_impulse,
+                    torque_impulse: joint.total_torque_impulse,
+                };
+                self.modified_joints.push(event.handle);
+                self.to_wake_up.insert(event.body1);
+                self.to_wake_up.insert(event.body2);
+                events.handle_impulse_joint_break_event(&event);
+                broke_any = true;
+            }
+        }
+        if broke_any {
+            self.bump_assembly_epoch();
+        }
+    }
+
     /// Adds a joint connecting two bodies and returns its handle.
     ///
     /// The joint constrains how the two bodies can move relative to each other.

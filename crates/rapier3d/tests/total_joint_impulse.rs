@@ -335,3 +335,315 @@ fn total_joint_impulse_dynamic_offset_com_warmstart_and_motor_latch() {
         assert_eq!(j_disabled.total_torque_impulse, Vector::ZERO);
     }
 }
+
+fn step_world_with_events(
+    pipeline: &mut PhysicsPipeline,
+    gravity: Vector,
+    params: &IntegrationParameters,
+    islands: &mut IslandManager,
+    broad_phase: &mut DefaultBroadPhase,
+    narrow_phase: &mut NarrowPhase,
+    bodies: &mut RigidBodySet,
+    colliders: &mut ColliderSet,
+    impulse_joints: &mut ImpulseJointSet,
+    multibody_joints: &mut MultibodyJointSet,
+    ccd: &mut CCDSolver,
+    events: &dyn EventHandler,
+) {
+    let mut soft_bodies = SoftBodySet::new();
+    pipeline.step(
+        gravity,
+        params,
+        islands,
+        broad_phase,
+        narrow_phase,
+        bodies,
+        colliders,
+        impulse_joints,
+        multibody_joints,
+        &mut soft_bodies,
+        ccd,
+        &(),
+        events,
+    );
+}
+
+#[test]
+fn breakaway_joint_substep_0_impact_and_event_emission() {
+    let mut pipeline = PhysicsPipeline::new();
+    let params = IntegrationParameters::default();
+    let dt = params.dt;
+    let mut islands = IslandManager::new();
+    let mut broad_phase = DefaultBroadPhase::new();
+    let mut narrow_phase = NarrowPhase::new();
+    let mut bodies = RigidBodySet::new();
+    let mut colliders = ColliderSet::new();
+    let mut impulse_joints = ImpulseJointSet::new();
+    let mut multibody_joints = MultibodyJointSet::new();
+    let mut ccd = CCDSolver::new();
+
+    let (col_tx, _col_rx) = std::sync::mpsc::channel();
+    let (cf_tx, _cf_rx) = std::sync::mpsc::channel();
+    let (tear_tx, _tear_rx) = std::sync::mpsc::channel();
+    let (break_tx, break_rx) = std::sync::mpsc::channel();
+    let events = ChannelEventCollector::new(col_tx, cf_tx, tear_tx)
+        .with_impulse_joint_break_events(break_tx);
+
+    let mass = 10.0;
+    let anchor = bodies.insert(RigidBodyBuilder::fixed());
+    let body = bodies.insert(
+        RigidBodyBuilder::dynamic()
+            .additional_mass(mass)
+            .linvel(Vector::new(10.0, 0.0, 0.0)),
+    );
+    // Impact impulse is ~100 N*s => force ~100 / dt = 6000 N. Set break_force = 3000 N.
+    let mut joint = FixedJointBuilder::new().build();
+    joint.data.set_break_force(3000.0);
+    let h = impulse_joints.insert(anchor, body, joint, true);
+
+    step_world_with_events(
+        &mut pipeline,
+        Vector::ZERO,
+        &params,
+        &mut islands,
+        &mut broad_phase,
+        &mut narrow_phase,
+        &mut bodies,
+        &mut colliders,
+        &mut impulse_joints,
+        &mut multibody_joints,
+        &mut ccd,
+        &events,
+    );
+
+    let j = impulse_joints.get(h).unwrap();
+    assert!(!j.data.is_enabled(), "joint should be disabled after breaking");
+    assert!(j.data.is_broken(), "joint should be marked broken");
+    let breaking_impulse = j.total_force_impulse.length();
+    assert!(
+        breaking_impulse > 3000.0 * dt,
+        "breaking impulse should be retained on the breaking step: got {breaking_impulse}"
+    );
+
+    let ev = break_rx.try_recv().expect("expected break event");
+    assert_eq!(ev.handle, h);
+    assert_eq!(ev.body1, anchor);
+    assert_eq!(ev.body2, body);
+    assert!((ev.force_impulse.length() - breaking_impulse).abs() < 1e-4);
+    assert!(break_rx.try_recv().is_err(), "expected exactly one break event");
+
+    // On the next step, the broken joint is disabled and reports zero impulse, emitting no new event.
+    step_world_with_events(
+        &mut pipeline,
+        Vector::ZERO,
+        &params,
+        &mut islands,
+        &mut broad_phase,
+        &mut narrow_phase,
+        &mut bodies,
+        &mut colliders,
+        &mut impulse_joints,
+        &mut multibody_joints,
+        &mut ccd,
+        &events,
+    );
+    let j2 = impulse_joints.get(h).unwrap();
+    assert_eq!(j2.total_force_impulse, Vector::ZERO);
+    assert_eq!(j2.total_torque_impulse, Vector::ZERO);
+    assert!(break_rx.try_recv().is_err());
+}
+
+#[test]
+fn breakaway_joint_static_torque_threshold_simd_and_scalar() {
+    let mut pipeline = PhysicsPipeline::new();
+    let params = IntegrationParameters::default();
+    let gravity = Vector::new(0.0, -9.81, 0.0);
+    let mut islands = IslandManager::new();
+    let mut broad_phase = DefaultBroadPhase::new();
+    let mut narrow_phase = NarrowPhase::new();
+    let mut bodies = RigidBodySet::new();
+    let mut colliders = ColliderSet::new();
+    let mut impulse_joints = ImpulseJointSet::new();
+    let mut multibody_joints = MultibodyJointSet::new();
+    let mut ccd = CCDSolver::new();
+
+    // Static torque = 10 * 9.81 * 0.5 = 49.05 N*m.
+    // 5 identical joints: 4 SIMD lanes + 1 scalar remainder.
+    let mass = 10.0;
+    let lever_x = 0.5;
+    let mut handles = Vec::new();
+    for i in 0..5 {
+        let x0 = (i as Real) * 5.0;
+        let anchor = bodies.insert(RigidBodyBuilder::fixed().translation(Vector::new(x0, 2.0, 0.0)));
+        let arm = bodies.insert(
+            RigidBodyBuilder::dynamic()
+                .translation(Vector::new(x0 + lever_x, 2.0, 0.0))
+                .additional_mass(mass),
+        );
+        colliders.insert_with_parent(
+            ColliderBuilder::cuboid(0.2, 0.2, 0.2).density(0.0),
+            arm,
+            &mut bodies,
+        );
+        let mut joint = FixedJointBuilder::new()
+            .local_anchor1(Vector::ZERO)
+            .local_anchor2(Vector::new(-lever_x, 0.0, 0.0))
+            .build();
+        joint.data.set_break_torque(55.0);
+        handles.push(impulse_joints.insert(anchor, arm, joint, true));
+    }
+
+    for _ in 0..10 {
+        step_world(
+            &mut pipeline,
+            gravity,
+            &params,
+            &mut islands,
+            &mut broad_phase,
+            &mut narrow_phase,
+            &mut bodies,
+            &mut colliders,
+            &mut impulse_joints,
+            &mut multibody_joints,
+            &mut ccd,
+        );
+    }
+
+    for (idx, h) in handles.iter().enumerate() {
+        let j = impulse_joints.get(*h).unwrap();
+        assert!(
+            j.data.is_enabled() && !j.data.is_broken(),
+            "joint {idx} should stay intact at 55 N*m threshold under ~49.05 N*m load"
+        );
+    }
+
+    // Lower threshold below static load: all 5 (SIMD + scalar) should break on the next step.
+    for h in &handles {
+        impulse_joints
+            .get_mut(*h, true)
+            .unwrap()
+            .data
+            .set_break_torque(40.0);
+    }
+    step_world(
+        &mut pipeline,
+        gravity,
+        &params,
+        &mut islands,
+        &mut broad_phase,
+        &mut narrow_phase,
+        &mut bodies,
+        &mut colliders,
+        &mut impulse_joints,
+        &mut multibody_joints,
+        &mut ccd,
+    );
+    for (idx, h) in handles.iter().enumerate() {
+        let j = impulse_joints.get(*h).unwrap();
+        assert!(
+            !j.data.is_enabled() && j.data.is_broken(),
+            "joint {idx} should break at 40 N*m threshold under ~49.05 N*m load (got {} N*m)",
+            j.total_torque_impulse.length() / params.dt
+        );
+    }
+}
+
+#[test]
+fn breakaway_joint_restores_contacts_when_broken() {
+    let mut pipeline = PhysicsPipeline::new();
+    let params = IntegrationParameters::default();
+    let mut islands = IslandManager::new();
+    let mut broad_phase = DefaultBroadPhase::new();
+    let mut narrow_phase = NarrowPhase::new();
+    let mut bodies = RigidBodySet::new();
+    let mut colliders = ColliderSet::new();
+    let mut impulse_joints = ImpulseJointSet::new();
+    let mut multibody_joints = MultibodyJointSet::new();
+    let mut ccd = CCDSolver::new();
+
+    // Two overlapping bodies held by a joint with contacts_enabled = false.
+    let body1 = bodies.insert(RigidBodyBuilder::fixed().translation(Vector::ZERO));
+    let c1 = colliders.insert_with_parent(ColliderBuilder::ball(1.0), body1, &mut bodies);
+    let body2 = bodies.insert(
+        RigidBodyBuilder::dynamic()
+            .translation(Vector::new(0.5, 0.0, 0.0))
+            .additional_mass(5.0)
+            .linvel(Vector::new(20.0, 0.0, 0.0)),
+    );
+    let c2 = colliders.insert_with_parent(ColliderBuilder::ball(1.0), body2, &mut bodies);
+
+    let mut joint = FixedJointBuilder::new()
+        .contacts_enabled(false)
+        .local_anchor2(Vector::new(-0.5, 0.0, 0.0))
+        .build();
+    joint.data.set_break_force(100000.0); // intact first
+    let h = impulse_joints.insert(body1, body2, joint, true);
+
+    step_world(
+        &mut pipeline,
+        Vector::ZERO,
+        &params,
+        &mut islands,
+        &mut broad_phase,
+        &mut narrow_phase,
+        &mut bodies,
+        &mut colliders,
+        &mut impulse_joints,
+        &mut multibody_joints,
+        &mut ccd,
+    );
+    let has_contact_while_intact = narrow_phase
+        .contact_pair(c1, c2)
+        .is_some_and(|p| p.has_any_active_contact());
+    assert!(
+        !has_contact_while_intact,
+        "contacts must be suppressed while joint is enabled and contacts_enabled=false"
+    );
+
+    // Trigger break with a low threshold + velocity impulse.
+    bodies
+        .get_mut(body2)
+        .unwrap()
+        .set_linvel(Vector::new(20.0, 0.0, 0.0), true);
+    impulse_joints
+        .get_mut(h, true)
+        .unwrap()
+        .data
+        .set_break_force(100.0);
+    step_world(
+        &mut pipeline,
+        Vector::ZERO,
+        &params,
+        &mut islands,
+        &mut broad_phase,
+        &mut narrow_phase,
+        &mut bodies,
+        &mut colliders,
+        &mut impulse_joints,
+        &mut multibody_joints,
+        &mut ccd,
+    );
+    assert!(impulse_joints.get(h).unwrap().data.is_broken());
+
+    // Next step: pair_update must stop filtering the disabled/broken joint's pair.
+    step_world(
+        &mut pipeline,
+        Vector::ZERO,
+        &params,
+        &mut islands,
+        &mut broad_phase,
+        &mut narrow_phase,
+        &mut bodies,
+        &mut colliders,
+        &mut impulse_joints,
+        &mut multibody_joints,
+        &mut ccd,
+    );
+    let has_contact_after_break = narrow_phase
+        .contact_pair(c1, c2)
+        .is_some_and(|p| p.has_any_active_contact());
+    assert!(
+        has_contact_after_break,
+        "contacts must be restored once the joint breaks"
+    );
+}

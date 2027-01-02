@@ -1,9 +1,10 @@
 import {
     RawContactForceEvent,
     RawEventQueue,
+    RawImpulseJointBreakEvent,
     RawSoftBodyTearEvent,
 } from "../raw";
-import {RigidBodyHandle, SoftBodyTearEvent} from "../dynamics";
+import {ImpulseJointHandle, RigidBodyHandle, SoftBodyTearEvent} from "../dynamics";
 import {Collider, ColliderHandle} from "../geometry";
 import {Vector, VectorOps, scratchBuffer} from "../math";
 
@@ -86,6 +87,72 @@ export class TempContactForceEvent {
     public maxForceMagnitude(): number {
         return this.raw.max_force_magnitude();
     }
+}
+
+/**
+ * Event emitted when an impulse joint automatically breaks because its linear force or angular
+ * torque impulse exceeded its configured threshold during a step.
+ *
+ * This object should **not** be stored anywhere. Its properties can only be
+ * read from within the closure given to `EventQueue.drainImpulseJointBreakEvents`.
+ */
+export class TempImpulseJointBreakEvent {
+    raw: RawImpulseJointBreakEvent;
+
+    public free() {
+        if (!!this.raw) {
+            this.raw.free();
+        }
+        this.raw = undefined;
+    }
+
+    /**
+     * The handle of the joint that broke.
+     */
+    public handle(): ImpulseJointHandle {
+        return this.raw.handle();
+    }
+
+    /**
+     * The first rigid-body attached to the broken joint.
+     */
+    public body1(): RigidBodyHandle {
+        return this.raw.body1();
+    }
+
+    /**
+     * The second rigid-body attached to the broken joint.
+     */
+    public body2(): RigidBodyHandle {
+        return this.raw.body2();
+    }
+
+    /**
+     * Total world-space linear impulse (N*s) applied by the joint on body 1 on the breaking step.
+     */
+    public forceImpulse(target?: Vector): Vector {
+        this.raw.forceImpulse(scratchBuffer);
+        return VectorOps.fromBuffer(scratchBuffer, target);
+    }
+
+    // #if DIM2
+    /**
+     * Total angular impulse (N*m*s) applied by the joint on body 1 on the breaking step.
+     */
+    public torqueImpulse(): number {
+        return this.raw.torqueImpulse();
+    }
+    // #endif
+
+    // #if DIM3
+    /**
+     * Total world-space angular impulse (N*m*s) applied by the joint on body 1 on the breaking step.
+     */
+    public torqueImpulse(target?: Vector): Vector {
+        this.raw.torqueImpulse(scratchBuffer);
+        return VectorOps.fromBuffer(scratchBuffer, target);
+    }
+    // #endif
 }
 
 /**
@@ -172,6 +239,26 @@ export class EventQueue {
             f(event);
             event.free();
         });
+    }
+
+    /**
+     * Applies the given javascript closure on each impulse-joint break event of this collector,
+     * then clears the internal break event buffer.
+     *
+     * @param f - JavaScript closure applied to each break event. The closure must take one
+     *            `TempImpulseJointBreakEvent` argument.
+     */
+    public drainImpulseJointBreakEvents(
+        f: (event: TempImpulseJointBreakEvent) => void,
+    ) {
+        let event = new TempImpulseJointBreakEvent();
+        this.raw.drainImpulseJointBreakEvents(
+            (raw: RawImpulseJointBreakEvent) => {
+                event.raw = raw;
+                f(event);
+                event.free();
+            },
+        );
     }
 
     /**

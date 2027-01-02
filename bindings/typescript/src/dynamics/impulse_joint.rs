@@ -218,6 +218,35 @@ impl RawImpulseJointSet {
         });
     }
 
+    /// Maximum linear force magnitude (N) before this joint automatically breaks.
+    pub fn jointBreakForce(&self, handle: FlatHandle) -> f32 {
+        self.map(handle, |j| j.data.break_force)
+    }
+
+    /// Sets the maximum linear force magnitude (N) before this joint automatically breaks.
+    pub fn jointSetBreakForce(&mut self, handle: FlatHandle, max_force: f32) {
+        self.map_mut(handle, |j| {
+            j.data.break_force = max_force;
+        });
+    }
+
+    /// Maximum angular torque magnitude (N*m) before this joint automatically breaks.
+    pub fn jointBreakTorque(&self, handle: FlatHandle) -> f32 {
+        self.map(handle, |j| j.data.break_torque)
+    }
+
+    /// Sets the maximum angular torque magnitude (N*m) before this joint automatically breaks.
+    pub fn jointSetBreakTorque(&mut self, handle: FlatHandle, max_torque: f32) {
+        self.map_mut(handle, |j| {
+            j.data.break_torque = max_torque;
+        });
+    }
+
+    /// Whether this joint has automatically broken.
+    pub fn jointIsBroken(&self, handle: FlatHandle) -> bool {
+        self.map(handle, |j| j.data.is_broken)
+    }
+
     /// Are the limits for this joint enabled?
     pub fn jointLimitsEnabled(&self, handle: FlatHandle, axis: RawJointAxis) -> bool {
         self.map(handle, |j| {

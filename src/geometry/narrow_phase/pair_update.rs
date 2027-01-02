@@ -221,7 +221,7 @@ pub(super) fn process_pair(
         // Deal with contacts disabled between bodies attached by joints.
         if let (Some(co_parent1), Some(co_parent2)) = (&co1.parent, &co2.parent) {
             for (_, joint) in impulse_joints.joints_between(co_parent1.handle, co_parent2.handle) {
-                if !joint.data.contacts_enabled {
+                if joint.data.is_enabled() && !joint.data.contacts_enabled {
                     if clear_filtered_pair(pair) {
                         outcome = OUTCOME_CLEARED_IN_GRAPH;
                     }

@@ -1,5 +1,5 @@
 #[cfg(feature = "alloc")]
-use crate::dynamics::{RigidBodySet, SoftBodySet, SoftBodyTearEvent};
+use crate::dynamics::{ImpulseJointBreakEvent, RigidBodySet, SoftBodySet, SoftBodyTearEvent};
 #[cfg(all(feature = "std", feature = "alloc"))]
 use crate::geometry::ContactForceEvent;
 #[cfg(feature = "alloc")]
@@ -146,6 +146,10 @@ pub trait EventHandler: crate::utils::MaybeSync {
     /// tear threshold, or a `SoftBody::tear_edge`/`tear_cell` request), once the topology change is
     /// applied ([`SoftBodyTearEvent`]); immediate `SoftBodySet::tear`/`cut` return theirs instead.
     fn handle_soft_body_tear_event(&self, soft_bodies: &SoftBodySet, event: &SoftBodyTearEvent);
+
+    /// Called at the end of a step for every impulse joint that automatically broke because its
+    /// linear force or angular torque impulse exceeded its configured break threshold.
+    fn handle_impulse_joint_break_event(&self, _event: &ImpulseJointBreakEvent) {}
 }
 
 #[cfg(feature = "alloc")]
@@ -204,6 +208,7 @@ pub struct ChannelEventCollector {
     collision_event_sender: std::sync::mpsc::Sender<CollisionEvent>,
     contact_force_event_sender: std::sync::mpsc::Sender<ContactForceEvent>,
     soft_body_tear_event_sender: std::sync::mpsc::Sender<SoftBodyTearEvent>,
+    impulse_joint_break_event_sender: Option<std::sync::mpsc::Sender<ImpulseJointBreakEvent>>,
 }
 
 #[cfg(feature = "std")]
@@ -220,7 +225,17 @@ impl ChannelEventCollector {
             collision_event_sender,
             contact_force_event_sender,
             soft_body_tear_event_sender,
+            impulse_joint_break_event_sender: None,
         }
+    }
+
+    /// Attaches a channel sender for impulse-joint break events.
+    pub fn with_impulse_joint_break_events(
+        mut self,
+        sender: std::sync::mpsc::Sender<ImpulseJointBreakEvent>,
+    ) -> Self {
+        self.impulse_joint_break_event_sender = Some(sender);
+        self
     }
 }
 
@@ -250,5 +265,11 @@ impl EventHandler for ChannelEventCollector {
 
     fn handle_soft_body_tear_event(&self, _soft_bodies: &SoftBodySet, event: &SoftBodyTearEvent) {
         let _ = self.soft_body_tear_event_sender.send(event.clone());
+    }
+
+    fn handle_impulse_joint_break_event(&self, event: &ImpulseJointBreakEvent) {
+        if let Some(sender) = &self.impulse_joint_break_event_sender {
+            let _ = sender.send(*event);
+        }
     }
 }
